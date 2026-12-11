@@ -213,6 +213,10 @@ binOp :: Op -> Value -> Value -> Eval Value
 binOp Eq l r = return (VBool (l == r))
 binOp Div (VInt _) (VInt 0) = throwError DivByZero
 binOp Div (VFloat _) (VFloat 0) = throwError DivByZero
+binOp Mod (VInt _) (VInt 0) = throwError DivByZero
+-- mod acompanha div, batendo com o % do Python inclusive para negativos.
+binOp Mod (VInt a) (VInt b) = return (VInt (mod a b))
+binOp Mod _ _ = throwError (Stuck "operação entre valores de tipos errados")
 binOp op (VInt a) (VInt b) = numOp VInt div op a b
 binOp op (VFloat a) (VFloat b) = numOp VFloat (/) op a b
 binOp _ _ _ = throwError (Stuck "operação entre valores de tipos errados")

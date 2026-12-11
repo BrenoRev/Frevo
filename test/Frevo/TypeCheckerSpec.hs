@@ -158,6 +158,7 @@ spec = do
       typeErrorMessage (UnsupportedHigherOrderFun "espia") `shouldContain` "espia"
       typeErrorMessage (FunArgArityMismatch "aplica" "soma" 1 2) `shouldContain` "1 argumento"
       typeErrorMessage (InvalidFoldFun "f" TInt TBool) `shouldContain` "Certeza"
+      typeErrorMessage (InvalidOp Mod TFloat TFloat) `shouldBe` "não dá pra usar % entre Quebrado e Quebrado"
 
   it "checa ruma com 60 níveis de aninhamento sem custo exponencial" $
     typecheck ("espia(quantoTem(" <> T.replicate 60 "[" <> "1" <> T.replicate 60 "]" <> "))") `shouldBe` ok

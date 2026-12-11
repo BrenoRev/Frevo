@@ -6,7 +6,7 @@ type Pos = (Int, Int)
 data Type = TInt | TFloat | TStr | TBool | TArray Type | TUnit
   deriving (Show, Eq)
 
-data Op = Add | Sub | Mul | Div | Eq | Le | Ge | Lt | Gt | And | Or
+data Op = Add | Sub | Mul | Div | Mod | Eq | Le | Ge | Lt | Gt | And | Or
   deriving (Show, Eq)
 
 data Expr

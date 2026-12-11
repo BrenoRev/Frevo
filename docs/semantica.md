@@ -72,21 +72,21 @@ Com isso, `Errado e 1 / 0 == 1` vale `Errado` sem erro, como em Python, Java e C
 **Aritmética e comparação**, com os dois operandos avaliados da esquerda para a direita:
 
 ```
-            ⟨e₁, σ⟩ ⇓ v₁    ⟨e₂, σ⟩ ⇓ v₂    v = v₁ ⊕ v₂    (⊕ ∈ {+, −, *}, ou / com v₂ ≠ 0)
-(E-Arit)  ─────────────────────────────────────────────────────────────────────────────
+            ⟨e₁, σ⟩ ⇓ v₁    ⟨e₂, σ⟩ ⇓ v₂    v = v₁ ⊕ v₂    (⊕ ∈ {+, −, *}, ou /, % com v₂ ≠ 0)
+(E-Arit)  ────────────────────────────────────────────────────────────────────────────────────
                                  ⟨e₁ ⊕ e₂, σ⟩ ⇓ v
 
-            ⟨e₁, σ⟩ ⇓ v₁    ⟨e₂, σ⟩ ⇓ 0
-(E-Div0)  ─────────────────────────────────────
-           ⟨e₁ / e₂, σ⟩ ⇓ erro(divisão por zero)
+            ⟨e₁, σ⟩ ⇓ v₁    ⟨e₂, σ⟩ ⇓ 0    ⊕ ∈ {/, %}
+(E-Div0)  ───────────────────────────────────────────────
+           ⟨e₁ ⊕ e₂, σ⟩ ⇓ erro(divisão por zero)
 
             ⟨e₁, σ⟩ ⇓ v₁    ⟨e₂, σ⟩ ⇓ v₂    b = (v₁ ⊲ v₂)    ⊲ ∈ {==, <, <=, >, >=}
 (E-Comp)  ─────────────────────────────────────────────────────────────────────
                                  ⟨e₁ ⊲ e₂, σ⟩ ⇓ b
 ```
 
-- **`/` em `Numero`** arredonda para baixo, como o `//` do Python: `7 / 2 = 3` e `-7 / 2 = -4`. Em `Quebrado` é a divisão real.
-- **Divisão por zero é erro nos dois tipos,** inclusive `1.5 / 0.0`, que no IEEE 754 daria infinito. Para quem está aprendendo, "divisão por zero" ensina mais do que `Infinity`.
+- **`/` e `%` em `Numero`** usam `div` e `mod` (arredondamento para baixo, como `//` e `%` do Python): `7 / 2 = 3`, `-7 / 2 = -4`, `-7 % 2 = 1`, preservando `(a / b) * b + (a % b) = a`. Em `Quebrado`, `/` é a divisão real (e `%` só aceita `Numero`).
+- **Divisão ou resto por zero é erro,** inclusive `1.5 / 0.0`, que no IEEE 754 daria infinito. Para quem está aprendendo, "divisão por zero" ensina mais do que `Infinity`.
 - **`==` é igualdade estrutural:** duas rumas são iguais quando têm os mesmos itens na mesma ordem.
 
 ## Chamadas
@@ -235,8 +235,8 @@ Tudo em `src/Frevo/Interpreter.hs`, salvo indicação.
 |---|---|
 | E-Lit, E-Var, E-Ruma, E-Neg, E-Nam | cláusulas de `eval`; E-Var usa `lookupVar` |
 | E-E-Curto, E-E, E-Ou-Curto, E-Ou | `eval (EBinOp And …)` e `eval (EBinOp Or …)` |
-| E-Arit, E-Comp | `eval (EBinOp op …)` → `binOp` → `numOp` (`div` para `Numero`, `/` para `Quebrado`) |
-| E-Div0 | `binOp Div (VInt _) (VInt 0)` e `binOp Div (VFloat _) (VFloat 0)` |
+| E-Arit, E-Comp | `eval (EBinOp op …)` → `binOp` (`mod` para `%`) → `numOp` (`div` para `Numero`, `/` para `Quebrado`) |
+| E-Div0 | `binOp Div (VInt _) (VInt 0)`, `binOp Div (VFloat _) (VFloat 0)` e `binOp Mod (VInt _) (VInt 0)` |
 | E-Cham, E-ChamN | `evalCall` → `call` → `callUser` |
 | E-Espia, E-Pergunta, E-PerguntaFim, E-Encanga, E-Tamanho | cláusulas de `call` com o nome da função; texto(v) é `render` |
 | E-Bota, E-Tira, E-TiraVazia, E-Pega, E-PegaFora | cláusulas de `call` com `dropLast` e `indexAt` |

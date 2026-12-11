@@ -89,17 +89,23 @@ spec = do
       inferExpr (ENot (EStr "Certo")) `shouldBe` Left (TypeMismatch TBool TStr)
 
   describe "operadores aritméticos" $ do
-    it "aceita +, -, * e / entre dois Numero" $ do
+    it "aceita +, -, *, / e % entre dois Numero" $ do
       inferExpr (EBinOp Add (EInt 1) (EInt 2)) `shouldBe` Right TInt
       inferExpr (EBinOp Sub (EInt 5) (EInt 3)) `shouldBe` Right TInt
       inferExpr (EBinOp Mul (EInt 4) (EInt 2)) `shouldBe` Right TInt
       inferExpr (EBinOp Div (EInt 8) (EInt 2)) `shouldBe` Right TInt
+      inferExpr (EBinOp Mod (EInt 8) (EInt 3)) `shouldBe` Right TInt
 
     it "aceita +, -, * e / entre dois Quebrado" $ do
       inferExpr (EBinOp Add (EFloat 1.5) (EFloat 2.5)) `shouldBe` Right TFloat
       inferExpr (EBinOp Sub (EFloat 5.0) (EFloat 3.0)) `shouldBe` Right TFloat
       inferExpr (EBinOp Mul (EFloat 4.0) (EFloat 2.0)) `shouldBe` Right TFloat
       inferExpr (EBinOp Div (EFloat 8.0) (EFloat 2.0)) `shouldBe` Right TFloat
+
+    it "rejeita % em Quebrado e tipos não inteiros" $ do
+      inferExpr (EBinOp Mod (EFloat 5.0) (EFloat 2.0)) `shouldBe` Left (InvalidOp Mod TFloat TFloat)
+      inferExpr (EBinOp Mod (EInt 5) (EFloat 2.0)) `shouldBe` Left (InvalidOp Mod TInt TFloat)
+      inferExpr (EBinOp Mod (EStr "a") (EStr "b")) `shouldBe` Left (InvalidOp Mod TStr TStr)
 
     it "rejeita aritmética misturando Numero e Quebrado" $ do
       inferExpr (EBinOp Add (EInt 1) (EFloat 2.0)) `shouldBe` Left (InvalidOp Add TInt TFloat)

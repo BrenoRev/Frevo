@@ -73,6 +73,9 @@ spec = do
     it "divisão de Numero arredonda para baixo e a de Quebrado não" $
       "espia(7 / 2) espia(-7 / 2) espia(7.0 / 2.0)" `prints` "3\n-4\n3.5\n"
 
+    it "resto % segue o sinal do divisor, como no Python" $
+      "espia(7 % 2) espia(-7 % 2) espia(7 % -2) espia(6 % 3)" `prints` "1\n1\n-1\n0\n"
+
     it "Numero não tem limite de tamanho" $
       "espia(9223372036854775807 + 1)" `prints` "9223372036854775808\n"
 
@@ -191,9 +194,10 @@ spec = do
         `prints` "AÇÃO\nação\n[\"a\", \"b\", \"c\"]\nbaRARA\n-a-b-\nCerto\nErrado\n"
 
   describe "erros de execução" $ do
-    it "divisão por zero de Numero e de Quebrado aponta o comando" $ do
+    it "divisão ou resto por zero aponta o comando" $ do
       runFrevo [] "espia(1)\nespia(1 / 0)\nespia(2)" `shouldReturn` (Left (RuntimeAt (2, 1) DivByZero), "1\n")
       runFrevo [] "Quebrado z = 0.0\nespia(1.5 / z)" `shouldReturn` (Left (RuntimeAt (2, 1) DivByZero), "")
+      runFrevo [] "espia(5 % 0)" `shouldReturn` (Left (RuntimeAt (1, 1) DivByZero), "")
 
     it "divisão por zero dentro da função aponta o comando do corpo" $
       runFrevo [] "função f(Numero a) -> Numero\n  devolve 10 / a\ncabousse\nespia(f(0))"
@@ -232,6 +236,8 @@ spec = do
       execute [] [SAssign "x" (EInt 1)] `shouldReturn` (Left (Stuck "atribuição a x"), "")
       execute [] [SCall "espia" [EBinOp Add (EInt 1) (EStr "a")]]
         `shouldReturn` (Left (Stuck "operação entre valores de tipos errados"), "")
+      execute [] [SCall "espia" [EBinOp Mod (EFloat 5.0) (EFloat 2.0)]]
+        `shouldReturn` (Left (Stuck "operação entre valores de tipos errados"), "")
       execute [] [SCall "raiz" [EFloat 9.0]]
         `shouldReturn` (Left (Stuck "chamada de raiz"), "")
       execute [] [SImportMod "Inexistente"]
@@ -259,4 +265,4 @@ spec = do
 
     it "04 usa traz, módulos, operações de ruma, aplica e enxuga" $
       runExample "examples/04_oficina.frevo" []
-        "4\n[1, 2, 3]\n[2, 4, 6, 8]\n20\n5.0\n4\n3\n4\n7.5\n[\"RECIFE\", \"OLINDA\", \"CARUARU\"]\nfrevo\nbom dia, olinda\nCerto\n"
+        "4\n[1, 2, 3]\n[2, 4, 6, 8]\n20\n2\n5.0\n4\n3\n4\n7.5\n[\"RECIFE\", \"OLINDA\", \"CARUARU\"]\nfrevo\nbom dia, olinda\nCerto\n"

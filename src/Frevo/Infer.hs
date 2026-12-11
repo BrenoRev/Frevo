@@ -194,7 +194,7 @@ checkElem expected expr
 -- Nadica só existe como retorno de função sem valor, nunca como operando de ==.
 inferBinOp :: Op -> Type -> Type -> TC Type
 inferBinOp op TInt TInt
-  | op `elem` [Add, Sub, Mul, Div] = return TInt
+  | op `elem` [Add, Sub, Mul, Div, Mod] = return TInt
   | op `elem` [Lt, Gt, Le, Ge] = return TBool
 inferBinOp op TFloat TFloat
   | op `elem` [Add, Sub, Mul, Div] = return TFloat

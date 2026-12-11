@@ -42,7 +42,7 @@ A avaliação de cada entrega é **oral e individual**. Código que roda não ga
 | Controle | `poparrar` (break), `segue` (continue), `devolve e` (return) |
 | Função | `função nome(T x, …) -> T … cabousse`, só no nível de topo |
 | Importação | `traz Modulo` ou `traz "arquivo.frevo"`, só no nível de topo |
-| Operadores | `+ - * /`, `== <= >= < >`, `e`, `ou`, `nam` |
+| Operadores | `+ - * / %`, `== <= >= < >`, `e`, `ou`, `nam` |
 | Stdlib (prelude) | `espia`, `pergunta`, `encanga`, `quantoTem`, `bota`, `tira`, `pega`, `aplica`, `enxuga` — funções comuns, não reservadas |
 | Stdlib (módulos) | `Matematica` (`raiz`, `potencia`, `arredonda`, `chao`, `teto`, `absoluto`) e `Texto` (`maiuscula`, `minuscula`, `parte`, `troca`, `temTexto`) |
 | Comentário | `#` até o fim da linha |

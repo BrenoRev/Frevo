@@ -71,7 +71,7 @@ pExpr = makeExprParser pTerm operatorTable <?> "expressão"
 operatorTable :: [[Operator Parser Expr]]
 operatorTable =
   [ [ Prefix (ENeg <$ symbol "-") ]
-  , [ binary Mul "*", binary Div "/" ]
+  , [ binary Mul "*", binary Div "/", binary Mod "%" ]
   , [ binary Add "+", binary Sub "-" ]
     -- "<=" e ">=" vêm antes de "<" e ">", senão o símbolo curto casa primeiro.
   , [ comparison Eq "==", comparison Le "<=", comparison Ge ">="

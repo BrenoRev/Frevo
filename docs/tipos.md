@@ -68,6 +68,10 @@ Nas regras, `vazia(e)` vale quando e é `[]` ou uma lista cujos elementos são t
 (T-Arit) ────────────────────────────────────────────────────────────────────────
                                    Γ ⊢ e₁ ⊕ e₂ : τ
 
+           Γ ⊢ e₁ : Numero    Γ ⊢ e₂ : Numero
+(T-Mod)  ─────────────────────────────────────
+                    Γ ⊢ e₁ % e₂ : Numero
+
            Γ ⊢ e₁ : τ    Γ ⊢ e₂ : τ    τ ∈ {Numero, Quebrado}    ⊲ ∈ {<, <=, >, >=}
 (T-Rel)  ────────────────────────────────────────────────────────────────────────
                                  Γ ⊢ e₁ ⊲ e₂ : Certeza
@@ -231,7 +235,7 @@ O parser embrulha cada comando em `SAt (linha, coluna)`. Ao checar um `SAt`, `at
 
 | Regra | Por que é sound |
 |---|---|
-| T-Arit, T-Rel | Os dois operandos têm o mesmo tipo numérico. Em tempo de execução, os dois valores são `VInt` ou os dois são `VFloat`, e `binOp` tem um caso para cada combinação. |
+| T-Arit, T-Mod, T-Rel | Os dois operandos têm o mesmo tipo numérico (e `Numero` em T-Mod). Em tempo de execução, os dois valores são `VInt` ou os dois são `VFloat`, e `binOp` tem um caso para cada combinação. |
 | T-Igual | Exige o mesmo tipo e exclui `Nadica`. A igualdade estrutural de `Value` está definida para quaisquer dois valores de um mesmo tipo diferente de `Nadica`. |
 | T-Lóg, S-Se, S-Enq | O operando ou a condição é `Certeza`, então `evalBool` sempre recebe `VBool`. |
 | T-Ruma, S-Pra | Toda `Ruma` bem tipada vira `VList`, então `pracada` sempre recebe uma lista. |

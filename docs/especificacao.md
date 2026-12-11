@@ -28,7 +28,7 @@ Lista fechada:
 2. Variável.
 3. Lista: `[e1, e2, …]`.
 4. Chamada de função: `f(e1, e2, …)`.
-5. Aritmética: `+`, `-`, `*`, `/` e `-` unário.
+5. Aritmética: `+`, `-`, `*`, `/`, `%` e `-` unário.
 6. Comparação: `==`, `<`, `<=`, `>`, `>=`.
 7. Lógica: `e`, `ou`, `nam`.
 8. Parênteses.
@@ -56,7 +56,7 @@ As regras formais estão em [tipos.md](tipos.md) e [semantica.md](semantica.md).
 |---|---|
 | Ordem | O programa inteiro é checado antes de rodar. Com erro de tipo, nenhuma linha executa. |
 | `Numero` | Inteiro sem limite de tamanho. |
-| `/` | Em `Numero`, arredonda para baixo (`7 / 2` é 3, `-7 / 2` é -4); em `Quebrado`, divisão real. Divisão por zero é erro nos dois. |
+| `/` e `%` | Em `Numero`, `/` arredonda para baixo (`7 / 2` é 3, `-7 / 2` é -4) e `%` dá o resto correspondente (`7 % 2` é 1, `-7 % 2` é 1, como em Python). `%` só aceita `Numero`. Em `Quebrado`, `/` é divisão real. Divisão ou resto por zero é erro. |
 | Misturar `Numero` e `Quebrado` | Erro de tipo: `1 + 2.5` não é aceito. |
 | `e`, `ou` | O lado direito só é avaliado se o esquerdo não decidir o resultado. |
 | Escopo | Declaração dentro de `se`, `enquanto`, `pracada` ou função vale até o `cabousse`; atribuição muda a variável de fora. Declarar de novo o mesmo nome é permitido e esconde o anterior. |
@@ -120,7 +120,7 @@ O levantamento de vocabulário está em [lexico-linguagem-pernambucana.pdf](lexi
 | `pronto`, `ai`, `ensina`, `entrega`, `num` | O grupo fechou `cabousse`, `então`, `função`, `devolve` e `nam`. |
 | `ousse` (senão-se), `arrudeia`, `visse` | Açúcar sintático: `se` aninhado e `enquanto` já resolvem. |
 | Operadores em palavra (`mais`, `vez`) | Reservariam palavras comuns do cotidiano. |
-| `!=`, `%`, indexação `xs[i]` | `nam (a == b)`, `pracada` e `pega(xs, i)` cobrem o uso; menos sintaxe para o parser. |
+| `!=`, indexação `xs[i]` | `nam (a == b)`, `pracada` e `pega(xs, i)` cobrem o uso; menos sintaxe para o parser. |
 | Lambdas e closures | `aplica` e `enxuga` com nome de função resolvem alta ordem mantendo funções sem variáveis livres e evitando *lambda lifting* / *closure conversion* no TAC. |
 | `Vaique`, `Massa`/`Aperreio`, bloco de teste | Tipos e recursos avançados, fora da primeira versão. |
 

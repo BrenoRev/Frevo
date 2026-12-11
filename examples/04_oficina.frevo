@@ -15,6 +15,7 @@ Ruma de Numero dobrados = aplica(aumentada, dobro)
 Numero total = enxuga(dobrados, 0, soma)
 espia(dobrados)
 espia(total)
+espia(17 % 5)
 
 espia(hipotenusa(3.0, 4.0))
 espia(arredonda(3.6))
