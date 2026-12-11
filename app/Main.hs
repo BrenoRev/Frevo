@@ -4,6 +4,7 @@ import Frevo.AST (Stmt)
 import Frevo.Interpreter (Console (..), runProgram, runtimeErrorMessage)
 import Frevo.Loader (LoadError, loadErrorDetail, loadErrorTitle, loadProgram, parseFile)
 import Frevo.TypeChecker (typeErrorMessage, typecheckProgram)
+import Frevo.TypedAST (TStmt)
 import System.Environment (getArgs)
 import System.Exit (exitFailure)
 import System.IO
@@ -15,8 +16,9 @@ main = do
   args <- getArgs
   case args of
     ["--ast", path] -> runLoader (parseFile path) >>= mapM_ print
+    ["--typed-ast", path] -> runLoader (loadProgram path) >>= typecheckOrFail >>= mapM_ print
     [path] -> runLoader (loadProgram path) >>= checkAndRun
-    _ -> failWith "Uso: Frevo [--ast] <arquivo.frevo>" ""
+    _ -> failWith "Uso: Frevo [--ast | --typed-ast] <arquivo.frevo>" ""
 
 runLoader :: IO (Either LoadError [Stmt]) -> IO [Stmt]
 runLoader action = do
@@ -25,16 +27,20 @@ runLoader action = do
     Right prog -> return prog
     Left err -> failWith (loadErrorTitle err) (loadErrorDetail err)
 
+typecheckOrFail :: [Stmt] -> IO [TStmt]
+typecheckOrFail prog = case typecheckProgram prog of
+  Left err -> failWith "Vixe, os tipos num batem:" (typeErrorMessage err ++ "\n")
+  Right typed -> return typed
+
 -- A checagem vem antes de qualquer execução: programa mal tipado não roda
 -- nem a primeira linha.
 checkAndRun :: [Stmt] -> IO ()
-checkAndRun prog = case typecheckProgram prog of
-  Left err -> failWith "Vixe, os tipos num batem:" (typeErrorMessage err ++ "\n")
-  Right () -> do
-    result <- runProgram terminal prog
-    case result of
-      Right () -> return ()
-      Left err -> failWith "Eita, deu ruim rodando o programa:" (runtimeErrorMessage err ++ "\n")
+checkAndRun prog = do
+  typed <- typecheckOrFail prog
+  result <- runProgram terminal typed
+  case result of
+    Right () -> return ()
+    Left err -> failWith "Eita, deu ruim rodando o programa:" (runtimeErrorMessage err ++ "\n")
 
 terminal :: Console
 terminal = Console { writeOut = writeFlushed, readIn = readLineOrEnd }

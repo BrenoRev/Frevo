@@ -15,8 +15,9 @@ import qualified Data.Map.Strict as M
 import Data.Maybe (mapMaybe)
 import qualified Data.Set as S
 import qualified Data.Text as T
-import Frevo.AST
+import Frevo.AST (Op (..), Pos)
 import Frevo.Stdlib (lookupModule, moduleOfFun)
+import Frevo.TypedAST
 import Numeric (showFFloat)
 
 -- Campos estritos: sem isso, "total = total + 1" num laço longo empilha contas
@@ -49,7 +50,7 @@ data Console = Console
   , readIn :: IO (Maybe String)
   }
 
-data Function = Function [String] [Stmt]
+data Function = Function [String] [TStmt]
 
 -- scopes vai do mais interno ao mais externo.
 data Store = Store
@@ -63,7 +64,7 @@ type Eval a = ReaderT Console (StateT Store (ExceptT RuntimeError IO)) a
 -- O que sobra de executar um comando: seguir para o próximo ou desviar o fluxo.
 data Outcome = Normal | Break | Continue | Return Value
 
-runProgram :: Console -> [Stmt] -> IO (Either RuntimeError ())
+runProgram :: Console -> [TStmt] -> IO (Either RuntimeError ())
 runProgram console prog = runExceptT (evalStateT (runReaderT top console) emptyStore)
   where
     emptyStore = Store [M.empty] M.empty S.empty
@@ -71,7 +72,7 @@ runProgram console prog = runExceptT (evalStateT (runReaderT top console) emptyS
       _ <- execStmts prog
       return ()
 
-execStmts :: [Stmt] -> Eval Outcome
+execStmts :: [TStmt] -> Eval Outcome
 execStmts [] = return Normal
 execStmts (stmt : rest) = do
   outcome <- exec stmt
@@ -87,51 +88,49 @@ inScope action = do
   modify (\s -> s { scopes = drop 1 (scopes s) })
   return result
 
-exec :: Stmt -> Eval Outcome
-exec (SAt pos stmt) = atPos pos (exec stmt)
-exec (SDecl _ name expr) = do
+exec :: TStmt -> Eval Outcome
+exec (TSAt pos stmt) = atPos pos (exec stmt)
+exec (TSDecl _ name expr) = do
   value <- eval expr
   declare name value
   return Normal
-exec (SAssign name expr) = do
+exec (TSAssign _ name expr) = do
   value <- eval expr
   assign name value
   return Normal
-exec (SCall name args) = do
-  _ <- evalCall name args
+exec (TSCall expr) = do
+  _ <- eval expr
   return Normal
-exec (SIf cond thenBody elseBody) = do
+exec (TSIf cond thenBody elseBody) = do
   c <- evalBool cond
   if c
     then inScope (execStmts thenBody)
     else maybe (return Normal) (inScope . execStmts) elseBody
-exec loop@(SWhile cond body) = do
+exec loop@(TSWhile cond body) = do
   c <- evalBool cond
   if c then loopStep (return ()) body (exec loop) else return Normal
-exec (SFor var iterable body) = do
+exec (TSFor _ var iterable body) = do
   items <- eval iterable
   case items of
     VList values -> forEach var body values
     _ -> throwError (Stuck "pracada fora de Ruma")
-exec (SReturn expr) = Return <$> eval expr
-exec SBreak = return Break
-exec SContinue = return Continue
-exec (SFun name params _ body) = do
+exec (TSReturn _ expr) = Return <$> eval expr
+exec TSBreak = return Break
+exec TSContinue = return Continue
+exec (TSFun name params _ body) = do
   let fun = Function (map snd params) body
   modify (\s -> s { functions = M.insert name fun (functions s) })
   return Normal
-exec (SImportMod modName) =
+exec (TSImportMod modName) =
   case lookupModule modName of
     Nothing -> throwError (Stuck ("módulo desconhecido " ++ modName))
     Just _ -> do
       modify (\s -> s { loadedModules = S.insert modName (loadedModules s) })
       return Normal
-exec (SImportFile path) =
-  throwError (Stuck ("arquivo não carregado " ++ path))
 
 -- Uma volta do laço: prepara o escopo, roda o corpo e decide entre a próxima
 -- volta (next) e a saída.
-loopStep :: Eval () -> [Stmt] -> Eval Outcome -> Eval Outcome
+loopStep :: Eval () -> [TStmt] -> Eval Outcome -> Eval Outcome
 loopStep setup body next = do
   outcome <- inScope (setup >> execStmts body)
   case outcome of
@@ -140,7 +139,7 @@ loopStep setup body next = do
     _ -> next
 
 -- A lista é avaliada uma vez só, antes da primeira volta.
-forEach :: String -> [Stmt] -> [Value] -> Eval Outcome
+forEach :: String -> [TStmt] -> [Value] -> Eval Outcome
 forEach _ _ [] = return Normal
 forEach var body (item : items) =
   loopStep (declare var item) body (forEach var body items)
@@ -175,34 +174,47 @@ atPos pos action = catchError action (throwError . locate)
     locate err@(RuntimeAt _ _) = err
     locate err = RuntimeAt pos err
 
-eval :: Expr -> Eval Value
-eval (EInt n) = return (VInt n)
-eval (EFloat x) = return (VFloat x)
-eval (EStr s) = return (VStr s)
-eval (EBool b) = return (VBool b)
-eval (EVar name) = lookupVar name
-eval (EList elems) = VList <$> mapM eval elems
-eval (ECall name args) = evalCall name args
-eval (ENeg expr) = do
+eval :: TExpr -> Eval Value
+eval (TEInt n) = return (VInt n)
+eval (TEFloat x) = return (VFloat x)
+eval (TEStr s) = return (VStr s)
+eval (TEBool b) = return (VBool b)
+eval (TEVar _ name) = lookupVar name
+eval (TEList _ elems) = VList <$> mapM eval elems
+eval (TECall _ name args) = do
+  values <- mapM eval args
+  call name values
+eval (TEAplica _ _ listExpr funName) = do
+  items <- eval listExpr
+  case items of
+    VList values -> VList <$> mapM (\v -> call funName [v]) values
+    _ -> throwError (Stuck "aplica fora de Ruma")
+eval (TEEnxuga _ _ listExpr initExpr funName) = do
+  items <- eval listExpr
+  initVal <- eval initExpr
+  case items of
+    VList values -> foldM (\acc v -> call funName [acc, v]) initVal values
+    _ -> throwError (Stuck "enxuga fora de Ruma")
+eval (TENeg _ expr) = do
   value <- eval expr
   case value of
     VInt n -> return (VInt (negate n))
     VFloat x -> return (VFloat (negate x))
     _ -> throwError (Stuck "- em valor que não é número")
-eval (ENot expr) = VBool . not <$> evalBool expr
+eval (TENot expr) = VBool . not <$> evalBool expr
 -- e/ou em curto-circuito: o lado direito só é avaliado se decidir o resultado.
-eval (EBinOp And left right) = do
+eval (TEBinOp _ And left right) = do
   l <- evalBool left
   if l then VBool <$> evalBool right else return (VBool False)
-eval (EBinOp Or left right) = do
+eval (TEBinOp _ Or left right) = do
   l <- evalBool left
   if l then return (VBool True) else VBool <$> evalBool right
-eval (EBinOp op left right) = do
+eval (TEBinOp _ op left right) = do
   l <- eval left
   r <- eval right
   binOp op l r
 
-evalBool :: Expr -> Eval Bool
+evalBool :: TExpr -> Eval Bool
 evalBool expr = do
   value <- eval expr
   case value of
@@ -233,23 +245,6 @@ numOp wrap divide op a b = case op of
   Le -> return (VBool (a <= b))
   Ge -> return (VBool (a >= b))
   _ -> throwError (Stuck "operador lógico entre números")
-
--- aplica e enxuga recebem o nome da função sem avaliá-lo como variável.
-evalCall :: String -> [Expr] -> Eval Value
-evalCall "aplica" [listExpr, EVar funName] = do
-  items <- eval listExpr
-  case items of
-    VList values -> VList <$> mapM (\v -> call funName [v]) values
-    _ -> throwError (Stuck "aplica fora de Ruma")
-evalCall "enxuga" [listExpr, initExpr, EVar funName] = do
-  items <- eval listExpr
-  initVal <- eval initExpr
-  case items of
-    VList values -> foldM (\acc v -> call funName [acc, v]) initVal values
-    _ -> throwError (Stuck "enxuga fora de Ruma")
-evalCall name args = do
-  values <- mapM eval args
-  call name values
 
 call :: String -> [Value] -> Eval Value
 call "espia" [value] = do
@@ -331,7 +326,7 @@ indexAt i (_ : xs) = indexAt (i - 1) xs
 
 -- O corpo roda numa pilha só com os parâmetros, como o type checker supôs; a
 -- pilha de quem chamou volta no fim.
-callUser :: [String] -> [Stmt] -> [Value] -> Eval Value
+callUser :: [String] -> [TStmt] -> [Value] -> Eval Value
 callUser params body values = do
   caller <- gets scopes
   modify (\s -> s { scopes = [M.fromList (zip params values)] })

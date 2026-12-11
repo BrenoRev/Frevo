@@ -1,6 +1,8 @@
 {-# LANGUAGE OverloadedStrings #-}
 module Frevo.TypeCheckerSpec (spec) where
 
+import Control.Monad (void)
+import Data.Either (isRight)
 import Data.Text (Text)
 import qualified Data.Text as T
 import Frevo.AST
@@ -8,11 +10,26 @@ import Frevo.Loader (loadProgram)
 import Frevo.Parser (parseProgram)
 import Frevo.TypeChecker
 import Frevo.TypeEnv
+import Frevo.TypedAST
 import Test.Hspec
 
 -- Nothing quando o parser rejeita: a checagem nem começa.
 typecheck :: Text -> Maybe (Either TypeError ())
-typecheck src = either (const Nothing) (Just . typecheckProgram) (parseProgram "t" src)
+typecheck src = either (const Nothing) (Just . void . typecheckProgram) (parseProgram "t" src)
+
+typecheckTyped :: Text -> Maybe (Either TypeError [TStmt])
+typecheckTyped src = either (const Nothing) (Just . typecheckProgram) (parseProgram "t" src)
+
+typedProg :: Text -> Maybe (Either TypeError [TStmt])
+typedProg src = fmap (map withoutPos) <$> typecheckTyped src
+
+withoutPos :: TStmt -> TStmt
+withoutPos (TSAt _ stmt) = withoutPos stmt
+withoutPos (TSIf cond thenBody elseBody) = TSIf cond (map withoutPos thenBody) (map withoutPos <$> elseBody)
+withoutPos (TSWhile cond body) = TSWhile cond (map withoutPos body)
+withoutPos (TSFor ty var iter body) = TSFor ty var iter (map withoutPos body)
+withoutPos (TSFun name params ret body) = TSFun name params ret (map withoutPos body)
+withoutPos stmt = stmt
 
 ok :: Maybe (Either TypeError ())
 ok = Just (Right ())
@@ -25,7 +42,7 @@ checkExample path = do
   loaded <- loadProgram path
   case loaded of
     Left err -> expectationFailure (show err)
-    Right prog -> typecheckProgram prog `shouldBe` Right ()
+    Right prog -> typecheckProgram prog `shouldSatisfy` isRight
 
 spec :: Spec
 spec = do
@@ -159,6 +176,50 @@ spec = do
       typeErrorMessage (FunArgArityMismatch "aplica" "soma" 1 2) `shouldContain` "1 argumento"
       typeErrorMessage (InvalidFoldFun "f" TInt TBool) `shouldContain` "Certeza"
       typeErrorMessage (InvalidOp Mod TFloat TFloat) `shouldBe` "não dá pra usar % entre Quebrado e Quebrado"
+
+  describe "AST tipada" $ do
+    it "distingue divisão inteira de divisão real no tipo anotado" $
+      typedProg "Numero a = 7 / 2\nQuebrado b = 7.0 / 2.0"
+        `shouldBe` Just
+          ( Right
+              [ TSDecl TInt "a" (TEBinOp TInt Div (TEInt 7) (TEInt 2))
+              , TSDecl TFloat "b" (TEBinOp TFloat Div (TEFloat 7.0) (TEFloat 2.0))
+              ]
+          )
+
+    it "anota o tipo de listas vazias herdado pelo contexto e o elemento do pracada" $
+      typedProg "Ruma de Numero xs = []\nCerteza eq = xs == []\npracada x em xs faça espia(x) cabousse"
+        `shouldBe` Just
+          ( Right
+              [ TSDecl (TArray TInt) "xs" (TEList TInt [])
+              , TSDecl TBool "eq" (TEBinOp TBool Eq (TEVar (TArray TInt) "xs") (TEList TInt []))
+              , TSFor TInt "x" (TEVar (TArray TInt) "xs") [TSCall (TECall TUnit "espia" [TEVar TInt "x"])]
+              ]
+          )
+
+    it "gera nós específicos TEAplica e TEEnxuga com os tipos resolvidos" $
+      typedProg "função dobro(Numero x) -> Numero devolve x * 2 cabousse\nfunção soma(Numero a, Numero b) -> Numero devolve a + b cabousse\nRuma de Numero ys = aplica([], dobro)\nNumero s = enxuga(ys, 0, soma)"
+        `shouldBe` Just
+          ( Right
+              [ TSFun "dobro" [(TInt, "x")] TInt [TSReturn TInt (TEBinOp TInt Mul (TEVar TInt "x") (TEInt 2))]
+              , TSFun "soma" [(TInt, "a"), (TInt, "b")] TInt [TSReturn TInt (TEBinOp TInt Add (TEVar TInt "a") (TEVar TInt "b"))]
+              , TSDecl (TArray TInt) "ys" (TEAplica TInt TInt (TEList TInt []) "dobro")
+              , TSDecl TInt "s" (TEEnxuga TInt TInt (TEVar (TArray TInt) "ys") (TEInt 0) "soma")
+              ]
+          )
+
+    it "preserva a posição TSAt e a ordem dos elementos em lista mista com []" $
+      typecheckTyped "Ruma de Ruma de Numero m = [[], [1], []]"
+        `shouldBe` Just
+          ( Right
+              [ TSAt (1, 1)
+                  ( TSDecl
+                      (TArray (TArray TInt))
+                      "m"
+                      (TEList (TArray TInt) [TEList TInt [], TEList TInt [TEInt 1], TEList TInt []])
+                  )
+              ]
+          )
 
   it "checa ruma com 60 níveis de aninhamento sem custo exponencial" $
     typecheck ("espia(quantoTem(" <> T.replicate 60 "[" <> "1" <> T.replicate 60 "]" <> "))") `shouldBe` ok

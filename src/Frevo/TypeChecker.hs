@@ -1,11 +1,12 @@
 module Frevo.TypeChecker (typecheckProgram, typeErrorMessage) where
 
 import Frevo.AST
-import Frevo.Statement (checkBlock)
+import Frevo.Statement (checkBlockTyped)
 import Frevo.TypeEnv
+import Frevo.TypedAST (TStmt)
 
-typecheckProgram :: [Stmt] -> Either TypeError ()
-typecheckProgram prog = runTC (checkBlock prog) stdlibEnv
+typecheckProgram :: [Stmt] -> Either TypeError [TStmt]
+typecheckProgram prog = runTC (checkBlockTyped prog) stdlibEnv
 
 typeName :: Type -> String
 typeName TInt = "Numero"

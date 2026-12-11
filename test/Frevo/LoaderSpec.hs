@@ -1,7 +1,7 @@
 {-# LANGUAGE OverloadedStrings #-}
 module Frevo.LoaderSpec (spec) where
 
-import Data.Either (isLeft)
+import Data.Either (isLeft, isRight)
 import Data.Functor.Identity (runIdentity)
 import qualified Data.Map as M
 import Data.Text (Text)
@@ -57,7 +57,7 @@ spec = do
           mainSrc = "traz \"sub/b.frevo\"\nespia(usa(2))\n"
       case resolveMem files "main.frevo" mainSrc of
         Left err -> expectationFailure (show err)
-        Right prog -> typecheckProgram prog `shouldBe` Right ()
+        Right prog -> typecheckProgram prog `shouldSatisfy` isRight
 
     it "importação em diamante inclui o arquivo comum uma única vez" $ do
       let files = M.fromList
@@ -68,7 +68,7 @@ spec = do
           mainSrc = "traz \"b.frevo\"\ntraz \"c.frevo\"\nespia(fb() + fc())\n"
       case resolveMem files "main.frevo" mainSrc of
         Left err -> expectationFailure (show err)
-        Right prog -> typecheckProgram prog `shouldBe` Right ()
+        Right prog -> typecheckProgram prog `shouldSatisfy` isRight
 
     it "detecta importação circular direta com posição" $
       resolveMem M.empty "a.frevo" "traz \"a.frevo\"\n"
@@ -105,4 +105,4 @@ spec = do
       loaded <- loadProgram "examples/04_oficina.frevo"
       case loaded of
         Left err -> expectationFailure (show err)
-        Right prog -> typecheckProgram prog `shouldBe` Right ()
+        Right prog -> typecheckProgram prog `shouldSatisfy` isRight

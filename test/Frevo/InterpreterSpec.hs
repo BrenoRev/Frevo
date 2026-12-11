@@ -8,6 +8,7 @@ import Frevo.Interpreter
 import Frevo.Loader (loadProgram)
 import Frevo.Parser (parseProgram)
 import Frevo.TypeChecker (typecheckProgram)
+import Frevo.TypedAST
 import Test.Hspec
 import Text.Megaparsec (errorBundlePretty)
 
@@ -17,10 +18,10 @@ runFrevo input src = case parseProgram "t" src of
   Left err -> fail (errorBundlePretty err)
   Right prog -> case typecheckProgram prog of
     Left err -> fail (show err)
-    Right () -> execute input prog
+    Right typed -> execute input typed
 
 -- Teclado vira lista de linhas e tela vira texto acumulado.
-execute :: [String] -> [Stmt] -> IO (Either RuntimeError (), String)
+execute :: [String] -> [TStmt] -> IO (Either RuntimeError (), String)
 execute input prog = do
   inputRef <- newIORef input
   outputRef <- newIORef ""
@@ -51,7 +52,7 @@ runExample path input expected = do
     Left err -> expectationFailure (show err)
     Right prog -> case typecheckProgram prog of
       Left err -> expectationFailure (show err)
-      Right () -> execute input prog `shouldReturn` (Right (), expected)
+      Right typed -> execute input typed `shouldReturn` (Right (), expected)
 
 spec :: Spec
 spec = do
@@ -233,17 +234,15 @@ spec = do
         `shouldReturn` (Left (RuntimeAt (2, 3) DivByZero), "")
 
     it "programa mal tipado que pule a checagem trava em vez de seguir" $ do
-      execute [] [SAssign "x" (EInt 1)] `shouldReturn` (Left (Stuck "atribuição a x"), "")
-      execute [] [SCall "espia" [EBinOp Add (EInt 1) (EStr "a")]]
+      execute [] [TSAssign TInt "x" (TEInt 1)] `shouldReturn` (Left (Stuck "atribuição a x"), "")
+      execute [] [TSCall (TECall TUnit "espia" [TEBinOp TInt Add (TEInt 1) (TEStr "a")])]
         `shouldReturn` (Left (Stuck "operação entre valores de tipos errados"), "")
-      execute [] [SCall "espia" [EBinOp Mod (EFloat 5.0) (EFloat 2.0)]]
+      execute [] [TSCall (TECall TUnit "espia" [TEBinOp TInt Mod (TEFloat 5.0) (TEFloat 2.0)])]
         `shouldReturn` (Left (Stuck "operação entre valores de tipos errados"), "")
-      execute [] [SCall "raiz" [EFloat 9.0]]
+      execute [] [TSCall (TECall TFloat "raiz" [TEFloat 9.0])]
         `shouldReturn` (Left (Stuck "chamada de raiz"), "")
-      execute [] [SImportMod "Inexistente"]
+      execute [] [TSImportMod "Inexistente"]
         `shouldReturn` (Left (Stuck "módulo desconhecido Inexistente"), "")
-      execute [] [SImportFile "a.frevo"]
-        `shouldReturn` (Left (Stuck "arquivo não carregado a.frevo"), "")
 
     it "mensagens começam pela linha e coluna" $ do
       runtimeErrorMessage (RuntimeAt (2, 1) DivByZero) `shouldBe` "linha 2, coluna 1: divisão por zero"
