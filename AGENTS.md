@@ -30,7 +30,7 @@ A avaliação de cada entrega é **oral e individual**. Código que roda não ga
 | Representação intermediária | TAC |
 | Repositório | https://github.com/BrenoRev/Frevo |
 
-**Vocabulário** (24 palavras reservadas, em `reservedKeywords` de [src/Frevo/Lexer.hs](src/Frevo/Lexer.hs)):
+**Vocabulário** (25 palavras reservadas, em `reservedKeywords` de [src/Frevo/Lexer.hs](src/Frevo/Lexer.hs)):
 
 | Função | Lexema |
 |---|---|
@@ -41,8 +41,10 @@ A avaliação de cada entrega é **oral e individual**. Código que roda não ga
 | Laços | `enquanto … faça … cabousse`, `pracada x em xs faça … cabousse` |
 | Controle | `poparrar` (break), `segue` (continue), `devolve e` (return) |
 | Função | `função nome(T x, …) -> T … cabousse`, só no nível de topo |
+| Importação | `traz Modulo` ou `traz "arquivo.frevo"`, só no nível de topo |
 | Operadores | `+ - * /`, `== <= >= < >`, `e`, `ou`, `nam` |
-| Stdlib | `espia`, `pergunta`, `encanga`, `quantoTem` — funções comuns, não reservadas |
+| Stdlib (prelude) | `espia`, `pergunta`, `encanga`, `quantoTem`, `bota`, `tira`, `pega`, `aplica`, `enxuga` — funções comuns, não reservadas |
+| Stdlib (módulos) | `Matematica` (`raiz`, `potencia`, `arredonda`, `chao`, `teto`, `absoluto`) e `Texto` (`maiuscula`, `minuscula`, `parte`, `troca`, `temTexto`) |
 | Comentário | `#` até o fim da linha |
 
 Gramática: [docs/gramatica.ebnf](docs/gramatica.ebnf). Decisões e cortes: [docs/especificacao.md](docs/especificacao.md).
@@ -76,15 +78,17 @@ Gramática: [docs/gramatica.ebnf](docs/gramatica.ebnf). Decisões e cortes: [doc
 | [Frevo.cabal](Frevo.cabal) | `library` (src), `executable Frevo` (app), `test-suite spec` (test) |
 | [src/Frevo/AST.hs](src/Frevo/AST.hs) | `Type`, `Op`, `Expr`, `Stmt`; o programa é `[Stmt]`; `SAt` guarda a linha e a coluna de cada comando |
 | [src/Frevo/Lexer.hs](src/Frevo/Lexer.hs) | Camada léxica em Megaparsec: `sc`, `lexeme`, `symbol`, `rword`, `pIdentifier`, `reservedKeywords` |
-| [src/Frevo/Parser.hs](src/Frevo/Parser.hs) | Expressões (`makeExprParser` + `operatorTable`), comandos, `pFun`, `parseProgram` |
-| [src/Frevo/TypeEnv.hs](src/Frevo/TypeEnv.hs) | Ambiente de tipos Γ (`Env`), `TypeError`, mônada `TC`, `stdlibEnv`, `atPos` |
-| [src/Frevo/Infer.hs](src/Frevo/Infer.hs) | `infer` (Γ ⊢ e : τ) e `check` (Γ ⊢ e ⇐ τ), operadores, listas, chamadas e stdlib |
-| [src/Frevo/Statement.hs](src/Frevo/Statement.hs) | `checkBlock`: comandos, escopos, laços, funções e `alwaysReturns` |
+| [src/Frevo/Parser.hs](src/Frevo/Parser.hs) | Expressões (`makeExprParser` + `operatorTable`), comandos, `pImport`, `pFun`, `parseProgram` |
+| [src/Frevo/Stdlib.hs](src/Frevo/Stdlib.hs) | Catálogo do prelude (`preludeFuns`, `polymorphicBuiltins`) e dos módulos `Matematica` e `Texto` |
+| [src/Frevo/Loader.hs](src/Frevo/Loader.hs) | Carregamento de arquivos UTF-8 e resolução de `traz "arquivo.frevo"` com detecção de ciclos |
+| [src/Frevo/TypeEnv.hs](src/Frevo/TypeEnv.hs) | Ambiente de tipos Γ (`Env`), `TypeError`, mônada `TC`, `stdlibEnv`, `withModule`, `atPos` |
+| [src/Frevo/Infer.hs](src/Frevo/Infer.hs) | `infer` (Γ ⊢ e : τ) e `check` (Γ ⊢ e ⇐ τ), operadores, listas, chamadas, `bota`/`tira`/`pega`, `aplica`/`enxuga` |
+| [src/Frevo/Statement.hs](src/Frevo/Statement.hs) | `checkBlock`: comandos, escopos, laços, funções, `traz` de módulos e `alwaysReturns` |
 | [src/Frevo/TypeChecker.hs](src/Frevo/TypeChecker.hs) | `typecheckProgram` e as mensagens de erro de tipo em português |
-| [src/Frevo/Interpreter.hs](src/Frevo/Interpreter.hs) | Interpretador big-step: `eval`, `exec`, pilha de escopos, stdlib, erros de execução |
-| [app/Main.hs](app/Main.hs) | CLI: parser → checagem → execução; `--ast` só imprime a AST; erro com linha e coluna e código de saída 1 |
-| [test/](test/) | hspec: `LexerSpec`, `ExprSpec`, `StmtSpec`, `ErroSpec` (parser); `TypeSpec`, `InferSpec`, `StatementSpec`, `TypeCheckerSpec` (tipos); `InterpreterSpec` |
-| [examples/](examples/) | `01_bom_dia`, `02_passos`, `03_feira` — juntos usam toda a linguagem |
+| [src/Frevo/Interpreter.hs](src/Frevo/Interpreter.hs) | Interpretador big-step: `eval`, `exec`, pilha de escopos, prelude, módulos `Matematica`/`Texto`, erros de execução |
+| [app/Main.hs](app/Main.hs) | CLI: carregamento (`Loader`) → checagem → execução; `--ast` só imprime a AST; erro com linha e coluna e código de saída 1 |
+| [test/](test/) | hspec: `LexerSpec`, `ExprSpec`, `StmtSpec`, `ErroSpec` (parser); `LoaderSpec` (imports); `TypeSpec`, `InferSpec`, `StatementSpec`, `TypeCheckerSpec` (tipos); `InterpreterSpec` |
+| [examples/](examples/) | `01_bom_dia`, `02_passos`, `03_feira`, `04_oficina` (+ `lib/calculos`) — juntos usam toda a linguagem |
 | [docs/](docs/) | Gramática, especificação, regras de tipagem (`tipos.md`), semântica operacional (`semantica.md`) e o PDF do levantamento de vocabulário |
 | [docs/regras/](docs/regras/) | Padrões de código, linguagem, testes, git e a definição de pronto — **seguir sempre** |
 | [scripts/verificar.sh](scripts/verificar.sh) | Tudo o que o CI roda, em um comando |
@@ -110,6 +114,7 @@ Falta, fora do código: slides da Entrega 1 e a preparação de cada integrante 
 2. O corpo de função enxerga só os parâmetros, então cada função vira uma unidade TAC independente, sem variáveis livres.
 3. `Numero` é inteiro sem limite; a linguagem alvo pode não ter isso, e a diferença precisa ser documentada.
 4. `pracada` avalia a ruma uma vez, antes da primeira volta; a tradução precisa preservar isso (um temporário para a ruma e outro para o índice).
+5. `aplica` e `enxuga` recebem o nome de uma função já definida (sem lambdas nem closures), evitando *lambda lifting* e *closure conversion*; `traz "arquivo.frevo"` já é resolvido por `Loader.hs` antes do type checker.
 
 ## 5. Entregas e checklists
 
