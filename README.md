@@ -21,9 +21,9 @@ Este documento registra **o que precisou ser feito** em cada marco. É um regist
 
 ## Objetivo da linguagem
 
-Frevo é uma linguagem de programação de propósito geral pensada para o **ensino de programação para crianças**, construída sobre o vocabulário e o modo de falar pernambucano.
+Frevo é uma linguagem de programação de propósito geral pensada para o **ensino de programação**, construída sobre o vocabulário e o modo de falar pernambucano.
 
-A proposta parte da constatação de que a barreira inicial no aprendizado de programação não é apenas conceitual, mas linguística: as palavras-chave, os nomes de tipo e as mensagens de erro das linguagens de uso corrente estão em inglês e assumem vocabulário técnico prévio. Frevo substitui essa camada por termos que a criança já domina antes de sentar no computador, de modo que o nome da construção ensine o conceito em vez de exigir que ele já seja conhecido.
+A proposta parte da constatação de que a barreira inicial no aprendizado de programação não é apenas conceitual, mas linguística: as palavras-chave, os nomes de tipo e as mensagens de erro das linguagens de uso corrente estão em inglês e assumem vocabulário técnico prévio. Frevo substitui essa camada por termos que o estudante já domina antes de sentar no computador, de modo que o nome da construção ensine o conceito em vez de exigir que ele já seja conhecido.
 
 A linguagem segue a tradição didática do Portugol quanto ao caráter pedagógico, adota tipagem estática para que o erro seja apresentado ao aluno antes da execução, e mantém sintaxe de superfície próxima a Python para que a transição posterior para uma linguagem de uso profissional seja de baixo atrito.
 
@@ -62,7 +62,7 @@ O contexto do projeto para qualquer assistente (Claude Code, Codex, Cursor, Copi
 | Análise léxica | Integrada ao parser (scannerless) | Lexer separado: exigiria token com posição e instância de `Stream` |
 | Precedência de operadores | Tabela declarativa (`makeExprParser`) | Uma função por nível: mesmo resultado, mais código |
 | *Dangling else* | Todo bloco fecha com `cabousse` | Regra do "else mais próximo": deixa a ambiguidade na gramática |
-| Fim de comando | Sem terminador | `;` ou quebra de linha significativa: mais uma regra para a criança errar |
+| Fim de comando | Sem terminador | `;` ou quebra de linha significativa: mais uma regra para quem está aprendendo errar |
 | Erros | Mensagem do Megaparsec com linha e coluna | Camada própria de mensagens: mais código sem exigência do enunciado |
 
 A gramática está em [docs/gramatica.ebnf](docs/gramatica.ebnf) e a especificação em [docs/especificacao.md](docs/especificacao.md).
@@ -94,7 +94,7 @@ Marco sem exigência de implementação. O produto é a especificação da lingu
 
 ### 1.1 Delimitação de propósito e público-alvo
 
-Caracterização do público (crianças em fase escolar), do contexto de uso (sala de aula, com o professor como usuário secundário) e da escolha de propósito geral contra propósito específico.
+Caracterização do público (iniciantes em programação), do contexto de uso (ensino, com o professor como usuário secundário) e da escolha de propósito geral contra propósito específico.
 
 ### 1.2 Definição de paradigma e modelo de tipagem
 

@@ -4,7 +4,7 @@
 
 | Questão | Decisão | Por quê |
 |---|---|---|
-| Propósito | Geral, pensada para o ensino de programação para crianças | Nenhuma construção é presa a um domínio: variáveis, condicional, laços, funções e listas servem a qualquer programa. O público motiva o vocabulário, que é o falar pernambucano que a criança já conhece, e não restringe o que dá para escrever. |
+| Propósito | Geral, pensada para o ensino de programação | Nenhuma construção é presa a um domínio: variáveis, condicional, laços, funções e listas servem a qualquer programa. O público motiva o vocabulário, que é o falar pernambucano já conhecido por quem aprende, e não restringe o que dá para escrever. |
 | Paradigma | Imperativo | É o modelo de "faça isto, depois aquilo" que se ensina primeiro. O interpretador será um ambiente de variáveis mais um laço sobre comandos. |
 | Sistema de tipos | Estático, com anotação obrigatória | O erro aparece antes de rodar, com uma mensagem que o professor lê em sala. Custa um type checker; dispensa inferência. |
 | Inspiração sintática | Python | Sintaxe de superfície enxuta, comentário com `#`. Os blocos fecham com `cabousse` em vez de indentação, o que mantém a gramática livre de contexto. |
@@ -49,7 +49,7 @@ Lista fechada:
 
 ## Execução
 
-As regras formais estão em [tipos.md](tipos.md) e [semantica.md](semantica.md). As decisões que uma criança percebe ao rodar um programa:
+As regras formais estão em [tipos.md](tipos.md) e [semantica.md](semantica.md). As decisões perceptíveis ao rodar um programa:
 
 | Questão | Decisão |
 |---|---|
@@ -84,8 +84,8 @@ O levantamento de vocabulário está em [lexico-linguagem-pernambucana.pdf](lexi
 | `bota`, `crava` | A declaração começa pelo tipo; uma palavra para declarar seria redundante. |
 | `pronto`, `ai`, `ensina`, `entrega`, `num` | O grupo fechou `cabousse`, `então`, `função`, `devolve` e `nam`. |
 | `ousse` (senão-se), `arrudeia`, `visse` | Açúcar sintático: `se` aninhado e `enquanto` já resolvem. |
-| Operadores em palavra (`mais`, `vez`) | Reservariam palavras comuns da fala infantil. |
+| Operadores em palavra (`mais`, `vez`) | Reservariam palavras comuns do cotidiano. |
 | `!=`, `%`, indexação `xs[i]` | `nam (a == b)` e `pracada` cobrem o uso; menos construções para tipar e interpretar. |
 | `Vaique`, `Massa`/`Aperreio`, módulos, bloco de teste | Tipos e recursos avançados, fora da primeira versão. |
 
-As palavras reservadas mantêm o acento (`função`, `então`, `sinão`, `faça`), contra o filtro 2 do levantamento: o grupo preferiu a grafia correta, que é a que a criança aprende na escola, ao custo de exigir arquivo em UTF-8.
+As palavras reservadas mantêm o acento (`função`, `então`, `sinão`, `faça`), contra o filtro 2 do levantamento: o grupo preferiu a grafia correta em português, ao custo de exigir arquivo em UTF-8.

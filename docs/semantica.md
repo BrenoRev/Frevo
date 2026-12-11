@@ -85,7 +85,7 @@ Com isso, `Errado e 1 / 0 == 1` vale `Errado` sem erro, como em Python, Java e C
 ```
 
 - **`/` em `Numero`** arredonda para baixo, como o `//` do Python: `7 / 2 = 3` e `-7 / 2 = -4`. Em `Quebrado` é a divisão real.
-- **Divisão por zero é erro nos dois tipos,** inclusive `1.5 / 0.0`, que no IEEE 754 daria infinito. Para uma criança, "divisão por zero" ensina mais do que `Infinity`.
+- **Divisão por zero é erro nos dois tipos,** inclusive `1.5 / 0.0`, que no IEEE 754 daria infinito. Para quem está aprendendo, "divisão por zero" ensina mais do que `Infinity`.
 - **`==` é igualdade estrutural:** duas rumas são iguais quando têm os mesmos itens na mesma ordem.
 
 ## Chamadas
