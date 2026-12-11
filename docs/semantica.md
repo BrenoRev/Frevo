@@ -1,6 +1,6 @@
 # Frevo — semântica operacional
 
-Semântica do interpretador da Entrega 3, em estilo **big-step** (semântica natural). A implementação é `src/Frevo/Interpreter.hs`, e a tabela no fim liga cada regra à função que a implementa.
+Semântica do interpretador da Entrega 3, em estilo **big-step** (semântica natural), executando sobre a AST tipada (`[TStmt]` de `src/Frevo/TypedAST.hs`). A implementação é `src/Frevo/Interpreter.hs`, e a tabela no fim liga cada regra à função que a implementa.
 
 ## Por que big-step
 
@@ -237,10 +237,10 @@ Tudo em `src/Frevo/Interpreter.hs`, salvo indicação.
 | E-E-Curto, E-E, E-Ou-Curto, E-Ou | `eval (EBinOp And …)` e `eval (EBinOp Or …)` |
 | E-Arit, E-Comp | `eval (EBinOp op …)` → `binOp` (`mod` para `%`) → `numOp` (`div` para `Numero`, `/` para `Quebrado`) |
 | E-Div0 | `binOp Div (VInt _) (VInt 0)`, `binOp Div (VFloat _) (VFloat 0)` e `binOp Mod (VInt _) (VInt 0)` |
-| E-Cham, E-ChamN | `evalCall` → `call` → `callUser` |
+| E-Cham, E-ChamN | `eval (TECall …)` → `call` → `callUser` |
 | E-Espia, E-Pergunta, E-PerguntaFim, E-Encanga, E-Tamanho | cláusulas de `call` com o nome da função; texto(v) é `render` |
 | E-Bota, E-Tira, E-TiraVazia, E-Pega, E-PegaFora | cláusulas de `call` com `dropLast` e `indexAt` |
-| E-Aplica, E-Enxuga | cláusulas especiais de `evalCall` (`mapM` e `foldM` sobre `call`) |
+| E-Aplica, E-Enxuga | `eval (TEAplica …)` e `eval (TEEnxuga …)` (`mapM` e `foldM` sobre `call`) |
 | Módulos `Matematica` e `Texto` | `call` → `callStdlib` (verificando `loadedModules`) |
 | X-Decl, X-Atrib | `exec (SDecl …)` com `declare`; `exec (SAssign …)` com `assign` |
 | X-Cham, X-Fun, X-Traz, X-Pop, X-Seg, X-Dev | cláusulas de `exec` |

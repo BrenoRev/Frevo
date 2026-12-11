@@ -77,16 +77,17 @@ Gramática: [docs/gramatica.ebnf](docs/gramatica.ebnf). Decisões e cortes: [doc
 |---|---|
 | [Frevo.cabal](Frevo.cabal) | `library` (src), `executable Frevo` (app), `test-suite spec` (test) |
 | [src/Frevo/AST.hs](src/Frevo/AST.hs) | `Type`, `Op`, `Expr`, `Stmt`; o programa é `[Stmt]`; `SAt` guarda a linha e a coluna de cada comando |
+| [src/Frevo/TypedAST.hs](src/Frevo/TypedAST.hs) | `TExpr`, `TStmt`, `exprType`: AST anotada com `Type`, devolvida pelo type checker e executada pelo interpretador |
 | [src/Frevo/Lexer.hs](src/Frevo/Lexer.hs) | Camada léxica em Megaparsec: `sc`, `lexeme`, `symbol`, `rword`, `pIdentifier`, `reservedKeywords` |
 | [src/Frevo/Parser.hs](src/Frevo/Parser.hs) | Expressões (`makeExprParser` + `operatorTable`), comandos, `pImport`, `pFun`, `parseProgram` |
 | [src/Frevo/Stdlib.hs](src/Frevo/Stdlib.hs) | Catálogo do prelude (`preludeFuns`, `polymorphicBuiltins`) e dos módulos `Matematica` e `Texto` |
 | [src/Frevo/Loader.hs](src/Frevo/Loader.hs) | Carregamento de arquivos UTF-8 e resolução de `traz "arquivo.frevo"` com detecção de ciclos |
 | [src/Frevo/TypeEnv.hs](src/Frevo/TypeEnv.hs) | Ambiente de tipos Γ (`Env`), `TypeError`, mônada `TC`, `stdlibEnv`, `withModule`, `atPos` |
-| [src/Frevo/Infer.hs](src/Frevo/Infer.hs) | `infer` (Γ ⊢ e : τ) e `check` (Γ ⊢ e ⇐ τ), operadores, listas, chamadas, `bota`/`tira`/`pega`, `aplica`/`enxuga` |
-| [src/Frevo/Statement.hs](src/Frevo/Statement.hs) | `checkBlock`: comandos, escopos, laços, funções, `traz` de módulos e `alwaysReturns` |
-| [src/Frevo/TypeChecker.hs](src/Frevo/TypeChecker.hs) | `typecheckProgram` e as mensagens de erro de tipo em português |
-| [src/Frevo/Interpreter.hs](src/Frevo/Interpreter.hs) | Interpretador big-step: `eval`, `exec`, pilha de escopos, prelude, módulos `Matematica`/`Texto`, erros de execução |
-| [app/Main.hs](app/Main.hs) | CLI: carregamento (`Loader`) → checagem → execução; `--ast` só imprime a AST; erro com linha e coluna e código de saída 1 |
+| [src/Frevo/Infer.hs](src/Frevo/Infer.hs) | `inferTyped`/`checkTyped` (e wrappers `infer`/`check`), operadores, listas, chamadas, `bota`/`tira`/`pega`, `aplica`/`enxuga` |
+| [src/Frevo/Statement.hs](src/Frevo/Statement.hs) | `checkBlockTyped` (e `checkBlock`): comandos, escopos, laços, funções, `traz` de módulos e `alwaysReturns` |
+| [src/Frevo/TypeChecker.hs](src/Frevo/TypeChecker.hs) | `typecheckProgram :: [Stmt] -> Either TypeError [TStmt]` e as mensagens de erro de tipo em português |
+| [src/Frevo/Interpreter.hs](src/Frevo/Interpreter.hs) | Interpretador big-step sobre `[TStmt]`: `eval`, `exec`, pilha de escopos, prelude, módulos `Matematica`/`Texto`, erros de execução |
+| [app/Main.hs](app/Main.hs) | CLI: carregamento (`Loader`) → checagem (`TypedAST`) → execução; `--ast` e `--typed-ast`; erro com linha e coluna e código de saída 1 |
 | [test/](test/) | hspec: `LexerSpec`, `ExprSpec`, `StmtSpec`, `ErroSpec` (parser); `LoaderSpec` (imports); `TypeSpec`, `InferSpec`, `StatementSpec`, `TypeCheckerSpec` (tipos); `InterpreterSpec` |
 | [examples/](examples/) | `01_bom_dia`, `02_passos`, `03_feira`, `04_oficina` (+ `lib/calculos`) — juntos usam toda a linguagem |
 | [docs/](docs/) | Gramática, especificação, regras de tipagem (`tipos.md`), semântica operacional (`semantica.md`) e o PDF do levantamento de vocabulário |
@@ -97,9 +98,10 @@ Gramática: [docs/gramatica.ebnf](docs/gramatica.ebnf). Decisões e cortes: [doc
 | [.github/workflows/ci.yml](.github/workflows/ci.yml) | CI do PR: build com `-Werror`, testes, exemplos, hlint |
 
 ```sh
-scripts/verificar.sh                          # build -Werror, testes, exemplos, hlint
-cabal run Frevo -- examples/03_feira.frevo        # checa e executa
-cabal run Frevo -- --ast examples/03_feira.frevo  # só a AST
+scripts/verificar.sh                                    # build -Werror, testes, exemplos, hlint
+cabal run Frevo -- examples/03_feira.frevo              # checa e executa
+cabal run Frevo -- --ast examples/03_feira.frevo        # só a AST do parser
+cabal run Frevo -- --typed-ast examples/03_feira.frevo  # AST anotada com tipos
 ```
 
 ## 4. Estado atual e por onde seguir

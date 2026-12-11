@@ -1,6 +1,6 @@
 # Frevo — sistema de tipos
 
-Regras de tipagem da Entrega 3 (e extensões de módulos, manipulação de `Ruma` e alta ordem) e onde cada uma está no código. A implementação fica em `src/Frevo/`: `Stdlib.hs` (catálogo do prelude e dos módulos `Matematica` e `Texto`), `Loader.hs` (resolução de `traz "arquivo.frevo"` antes da checagem), `TypeEnv.hs` (ambiente Γ e erros), `Infer.hs` (expressões), `Statement.hs` (comandos) e `TypeChecker.hs` (programa inteiro e mensagens).
+Regras de tipagem da Entrega 3 (e extensões de módulos, manipulação de `Ruma`, alta ordem e AST tipada) e onde cada uma está no código. A implementação fica em `src/Frevo/`: `TypedAST.hs` (AST anotada com `Type`), `Stdlib.hs` (catálogo do prelude e dos módulos `Matematica` e `Texto`), `Loader.hs` (resolução de `traz "arquivo.frevo"` antes da checagem), `TypeEnv.hs` (ambiente Γ e erros), `Infer.hs` (expressões), `Statement.hs` (comandos) e `TypeChecker.hs` (programa inteiro e mensagens).
 
 ## Tipos
 
@@ -224,6 +224,17 @@ devolve₁(qualquer outro)         = falso
 (S-Vazio) Γ ⊢ ε ok   (S-Seq) ───────────────────────   (Prog) ─────────────────
                                  Γ ⊢ s s̄ ok                   ⊢ s̄ programa ok
 ```
+
+## AST tipada
+
+Em vez de descartar os tipos descobertos, `typecheckProgram :: [Stmt] -> Either TypeError [TStmt]` devolve uma **AST anotada com `Type`** (`src/Frevo/TypedAST.hs`), sem GADTs nem extensões extras. Cada `TExpr` informa seu tipo via `exprType` (total):
+
+- Listas vazias verificadas por `checkTyped` já saem com o tipo do elemento (`TEList TInt []`).
+- Operadores sobrecarregados carregam o tipo do resultado (`TEBinOp TInt Div …` × `TEBinOp TFloat Div …`), facilitando o tradutor `TypedAST → TAC` e a geração de `//` × `/` em Python na Entrega 4.
+- `aplica` e `enxuga` ganham nós dedicados (`TEAplica` e `TEEnxuga`) com os tipos de entrada/saída e o nome da função já resolvidos, sem confundir função com variável.
+- `TStmt` não possui construtor para `traz "arquivo.frevo"`, garantindo por construção que todo import de arquivo já foi resolvido pelo `Loader`.
+
+O interpretador executa diretamente sobre `[TStmt]`, e a CLI expõe `--typed-ast` para inspecionar o resultado da checagem.
 
 ## Posição nos erros
 

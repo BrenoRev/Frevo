@@ -34,12 +34,13 @@ A linguagem segue a tradição didática do Portugol quanto ao caráter pedagóg
 Requer GHC e Cabal, instalados pelo [GHCup](https://www.haskell.org/ghcup/). Testado com GHC 9.10.3, a mesma versão do CI.
 
 ```sh
-cabal build all                                  # compila
-cabal run Frevo -- examples/03_feira.frevo       # checa os tipos e executa o programa
-cabal run Frevo -- examples/04_oficina.frevo     # exemplo com traz, stdlib, Ruma, aplica e enxuga
-cabal run Frevo -- --ast examples/03_feira.frevo # só imprime a AST
-cabal test                                       # roda a suíte de testes
-scripts/verificar.sh                             # tudo o que o CI roda: build, testes, exemplos e lint
+cabal build all                                         # compila
+cabal run Frevo -- examples/03_feira.frevo              # checa os tipos e executa o programa
+cabal run Frevo -- examples/04_oficina.frevo            # exemplo com traz, stdlib, Ruma, aplica e enxuga
+cabal run Frevo -- --ast examples/03_feira.frevo        # só imprime a AST do parser
+cabal run Frevo -- --typed-ast examples/03_feira.frevo  # checa e imprime a AST tipada
+cabal test                                              # roda a suíte de testes
+scripts/verificar.sh                                    # tudo o que o CI roda: build, testes, exemplos e lint
 ```
 
 O programa passa por quatro etapas, nesta ordem: parser, resolução de arquivos importados (`traz "..."`), checagem de tipos e execução. Um erro em qualquer uma delas mostra linha e coluna (TAB conta como 8 colunas) e sai com código 1, e nada do programa roda se o carregamento, a sintaxe ou os tipos estiverem errados. Arquivo que não existe, que não está em UTF-8 ou que forma importação circular também sai com código 1, com uma mensagem própria.
@@ -96,6 +97,7 @@ As regras de tipagem estão em [docs/tipos.md](docs/tipos.md) e a semântica ope
 | Módulos da stdlib | `Matematica` e `Texto` (com mapeamento direto para Python) | Chamar o módulo de `Prosa`: conflitaria com a palavra reservada de tipo |
 | Manipulação de `Ruma` | `bota`, `tira` e `pega` imutáveis no prelude | Mutação in-place: introduziria *aliasing* no interpretador e na análise de fluxo de dados |
 | Alta ordem (`aplica`, `enxuga`) | Passagem de nome de função sem lambdas nem `TFun` | Lambdas e closures: exigiria `TFun`, `VClosure`, *lambda lifting* e *closure conversion* no TAC |
+| AST tipada | AST anotada com `Type` (`TypedAST.hs`), devolvida pelo type checker e consumida pelo interpretador | GADTs: exigiriam extensões avançadas e tipos existenciais; descartar os tipos obrigaria o tradutor TAC a re-inferi-los |
 
 ---
 
