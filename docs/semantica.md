@@ -23,11 +23,12 @@ o ::= normal | poparrar | segue | devolve v                    resultados    (Ou
 σ ::= φ₁ · φ₂ · … · φₖ                                         pilha de escopos, o mais interno à esquerda
 φ ::= {x ↦ v, …}                                               um escopo
 F ::= {f ↦ (x₁…xₙ, s̄), …}                                      funções definidas
+M ::= {m₁, …}                                                  módulos da stdlib carregados
 ```
 
 `n` é um inteiro **sem limite de tamanho** (`Integer` do Haskell, como o `int` do Python). `r` é um Double do IEEE 754. `nadica` é o que uma função `Nadica` entrega; o sistema de tipos impede que ele seja usado como valor.
 
-A configuração completa é `⟨termo, σ, F, ι, ο⟩`, onde ι é a entrada que falta ler e ο é a saída já escrita. Nas regras, F, ι e ο ficam omitidos onde não mudam.
+A configuração completa é `⟨termo, σ, F, M, ι, ο⟩`, onde ι é a entrada que falta ler e ο é a saída já escrita. Nas regras, F, M, ι e ο ficam omitidos onde não mudam.
 
 **Operações na pilha:**
 
@@ -38,7 +39,7 @@ A configuração completa é `⟨termo, σ, F, ι, ο⟩`, onde ι é a entrada 
                    (atribuir: pode ser um escopo de fora do bloco atual)
 ```
 
-**Erros.** Além de valores, uma avaliação pode terminar em `erro(divisão por zero)` ou `erro(sem entrada)`. Vale uma regra de propagação: se uma premissa termina em erro, a conclusão termina no mesmo erro, e nada depois dela é avaliado. Em vez de repetir isso em cada regra, o código usa a mônada `ExceptT`.
+**Erros.** Além de valores, uma avaliação pode terminar em `erro(divisão por zero)`, `erro(sem entrada)`, `erro(ruma vazia)`, `erro(índice fora dos limites)` ou `erro(domínio)`. Vale uma regra de propagação: se uma premissa termina em erro, a conclusão termina no mesmo erro, e nada depois dela é avaliado. Em vez de repetir isso em cada regra, o código usa a mônada `ExceptT`.
 
 ## Expressões: `⟨e, σ⟩ ⇓ v`
 
@@ -112,7 +113,31 @@ O corpo roda numa pilha que tem **só os parâmetros**, a mesma escolha do siste
 (E-PerguntaFim)  ⟨pergunta(p), ι = ε, ο⟩ ⇓ erro(sem entrada)
 (E-Encanga)      ⟨encanga(a, b)⟩ ⇓ a · b
 (E-Tamanho)      ⟨quantoTem([v₁, …, vₙ])⟩ ⇓ n        ⟨quantoTem(s)⟩ ⇓ número de caracteres de s
+(E-Bota)         ⟨bota([v₁, …, vₙ], v)⟩ ⇓ [v₁, …, vₙ, v]
+(E-Tira)         ⟨tira([v₁, …, vₙ₋₁, vₙ])⟩ ⇓ [v₁, …, vₙ₋₁]        (n ≥ 1)
+(E-TiraVazia)    ⟨tira([])⟩ ⇓ erro(ruma vazia)
+(E-Pega)         ⟨pega([v₀, …, vₙ₋₁], i)⟩ ⇓ vᵢ                     (0 ≤ i < n)
+(E-PegaFora)     ⟨pega([v₀, …, vₙ₋₁], i)⟩ ⇓ erro(índice fora dos limites)  (i < 0 ou i ≥ n)
 ```
+
+**Alta ordem (`aplica` e `enxuga`).** O argumento `f` não é avaliado em `σ`: ele nomeia diretamente uma função em `F`, no prelude fixo ou em um módulo já presente em `M`:
+
+```
+              ⟨e, σ⟩ ⇓ [v₁, …, vₙ]    ⟨f(vᵢ), σ⟩ ⇓ wᵢ  (i = 1…n, da esquerda para a direita)
+(E-Aplica)  ──────────────────────────────────────────────────────────────────────────────────
+                                   ⟨aplica(e, f), σ⟩ ⇓ [w₁, …, wₙ]
+
+              ⟨e₁, σ⟩ ⇓ [v₁, …, vₙ]    ⟨e₂, σ⟩ ⇓ a₀    ⟨f(aᵢ₋₁, vᵢ), σ⟩ ⇓ aᵢ  (i = 1…n)
+(E-Enxuga)  ──────────────────────────────────────────────────────────────────────────────
+                                   ⟨enxuga(e₁, e₂, f), σ⟩ ⇓ aₙ
+```
+
+**Módulos `Matematica` e `Texto`.** Quando `m ∈ M` e `f` pertence ao módulo `m`, a chamada `f(v̄)` executa a operação correspondente em `callStdlib`:
+
+- **`Matematica`:** `raiz(r)` (erro de domínio se `r < 0` ou `NaN`), `potencia(a, b)` (erro de domínio se `a = 0` com `b < 0` ou resultado `NaN`), `arredonda(r)` / `chao(r)` / `teto(r)` (erro de domínio se `NaN` ou infinito), `absoluto(r)`.
+- **`Texto`:** `maiuscula(s)`, `minuscula(s)`, `parte(s, sep)` (erro de domínio se `sep = ""`), `troca(s, a, b)`, `temTexto(s, sub)`.
+
+Na resolução de chamada (`call`), `F` (funções do usuário) é consultado antes dos módulos de `M`, de modo que uma função do programa chamada `raiz` roda normalmente quando `Matematica` não foi trazido.
 
 `texto(v)` (a função `render`) escreve `Numero` em decimal, `Quebrado` sem notação científica (`0.01`, não `1.0e-2`), `Prosa` sem aspas, `Certo`/`Errado`, e `Ruma` como `[1, 2]`. Dentro de uma ruma, a prosa aparece entre aspas, para não se confundir com a vírgula. `quantoTem` conta caracteres Unicode (code points), não bytes: `quantoTem("ação")` vale 4 com os acentos compostos, que é como os editores costumam salvar. A mesma palavra com o acento decomposto (letra + acento separado) vale 6.
 
@@ -126,6 +151,10 @@ O corpo roda numa pilha que tem **só os parâmetros**, a mesma escolha do siste
              ⟨f(ē), σ⟩ ⇓ v
 (X-Cham)  ────────────────────────     (X-Fun)  ⟨função f(… x̄) -> τ s̄ cabousse, F⟩ ⇓ ⟨normal, F[f ↦ (x̄, s̄)]⟩
            ⟨f(ē), σ⟩ ⇓ ⟨normal, σ⟩
+
+          m ∈ dom(Stdlib)
+(X-Traz) ────────────────────────────────────
+          ⟨traz m, M⟩ ⇓ ⟨normal, M ∪ {m}⟩
 
 (X-Pop)  ⟨poparrar, σ⟩ ⇓ ⟨poparrar, σ⟩     (X-Seg)  ⟨segue, σ⟩ ⇓ ⟨segue, σ⟩
 
@@ -188,15 +217,15 @@ Com `poparrar` ou `devolve v` no corpo, valem regras análogas a X-EnqP e X-EnqD
                                          ⟨s s̄, σ⟩ ⇓ ⟨o, σ₂⟩                                 ⟨s s̄, σ⟩ ⇓ ⟨o, σ₁⟩
 ```
 
-**Programa:** o nível de topo roda em `⟨s̄, ∅, F = ∅, ι, ο = ε⟩`. A saída do programa é o ο final; um erro encerra a execução e mantém o que já foi escrito.
+**Programa:** o nível de topo roda em `⟨s̄, ∅, F = ∅, M = ∅, ι, ο = ε⟩`. Antes da checagem e da execução, `Loader.hs` resolve todos os `traz "arquivo.frevo"` substituindo-os pelas definições de função e `traz` de módulos dos arquivos importados. A saída do programa é o ο final; um erro encerra a execução e mantém o que já foi escrito.
 
 **Posição.** O comando `SAt (linha, coluna)` não muda a semântica: `⟨SAt p s, σ⟩` se avalia como `⟨s, σ⟩`, e só um erro saindo de s ganha a posição p, se ainda não tiver uma (`atPos`).
 
 ## Separação entre execução e tipos
 
-O ambiente de execução (σ e F, no registro `Store`) é outro tipo de dado, em outro módulo, do ambiente de tipos Γ (`Env`, em `TypeEnv.hs`). Γ associa nomes a **tipos** e é imutável, numa mônada Reader. σ associa nomes a **valores** e muda a cada atribuição, numa mônada State. A checagem roda antes, sobre o programa inteiro (`checkAndRun` em `app/Main.hs`): um programa mal tipado não executa nem a primeira linha.
+O ambiente de execução (σ, F e M, no registro `Store`) é outro tipo de dado, em outro módulo, do ambiente de tipos Γ (`Env`, em `TypeEnv.hs`). Γ associa nomes a **tipos** e é imutável, numa mônada Reader. σ associa nomes a **valores** e muda a cada atribuição, numa mônada State. A checagem roda antes, sobre o programa inteiro (`checkAndRun` em `app/Main.hs`): um programa mal tipado não executa nem a primeira linha.
 
-Os erros também são de tipos diferentes. `TypeError` é o que a checagem acusa. `RuntimeError` é o que só aparece rodando: `DivByZero` e `NoInput`. O construtor `Stuck` representa o programa travado da semântica operacional, o caso em que nenhuma regra se aplica (somar `Prosa` com `Numero`, usar uma variável que não existe). Se o sistema de tipos é sound (ver [tipos.md](tipos.md)), `Stuck` nunca acontece num programa que passou pela checagem. Os testes mostram que ele acontece quando a checagem é pulada.
+Os erros também são de tipos diferentes. `TypeError` é o que a checagem acusa. `RuntimeError` é o que só aparece rodando: `DivByZero`, `NoInput`, `EmptyListPop`, `IndexOutOfBounds` e `DomainError`. O construtor `Stuck` representa o programa travado da semântica operacional, o caso em que nenhuma regra se aplica (somar `Prosa` com `Numero`, usar uma variável que não existe, chamar função de módulo não importado). Se o sistema de tipos é sound (ver [tipos.md](tipos.md)), `Stuck` nunca acontece num programa que passou pela checagem. Os testes mostram que ele acontece quando a checagem é pulada.
 
 ## Regra ↔ código
 
@@ -210,11 +239,15 @@ Tudo em `src/Frevo/Interpreter.hs`, salvo indicação.
 | E-Div0 | `binOp Div (VInt _) (VInt 0)` e `binOp Div (VFloat _) (VFloat 0)` |
 | E-Cham, E-ChamN | `evalCall` → `call` → `callUser` |
 | E-Espia, E-Pergunta, E-PerguntaFim, E-Encanga, E-Tamanho | cláusulas de `call` com o nome da função; texto(v) é `render` |
+| E-Bota, E-Tira, E-TiraVazia, E-Pega, E-PegaFora | cláusulas de `call` com `dropLast` e `indexAt` |
+| E-Aplica, E-Enxuga | cláusulas especiais de `evalCall` (`mapM` e `foldM` sobre `call`) |
+| Módulos `Matematica` e `Texto` | `call` → `callStdlib` (verificando `loadedModules`) |
 | X-Decl, X-Atrib | `exec (SDecl …)` com `declare`; `exec (SAssign …)` com `assign` |
-| X-Cham, X-Fun, X-Pop, X-Seg, X-Dev | cláusulas de `exec` |
+| X-Cham, X-Fun, X-Traz, X-Pop, X-Seg, X-Dev | cláusulas de `exec` |
 | X-SeV, X-SeF | `exec (SIf …)` com `inScope` |
 | X-EnqF, X-EnqV, X-EnqP, X-EnqD | `exec (SWhile …)` e `loopStep` |
 | X-Pra, P-Fim, P-Volta | `exec (SFor …)`, `forEach` e `loopStep` |
 | X-Vazio, X-Seq, X-Desvio | `execStmts` |
+| Resolução de `traz "arquivo.frevo"` | `loadProgram` / `resolveImportsWith` em `src/Frevo/Loader.hs` |
 | Propagação de erro | mônada `ExceptT RuntimeError`; posição em `atPos` |
-| Programa | `runProgram`; a ordem checagem → execução está em `app/Main.hs` |
+| Programa | `runProgram`; a ordem carregamento → checagem → execução está em `app/Main.hs` |
