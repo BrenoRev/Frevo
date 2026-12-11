@@ -36,8 +36,11 @@ pFloat = do
 exponentDigits :: Text -> Int
 exponentDigits = T.length . T.filter isDigit . T.dropWhile (`notElem` ['e', 'E'])
 
+pStringLit :: Parser String
+pStringLit = lexeme (char '"' *> manyTill L.charLiteral (char '"'))
+
 pString :: Parser Expr
-pString = EStr <$> lexeme (char '"' *> manyTill L.charLiteral (char '"'))
+pString = EStr <$> pStringLit
 
 pBool :: Parser Expr
 pBool = EBool True <$ rword "Certo" <|> EBool False <$ rword "Errado"
@@ -146,6 +149,11 @@ pAssignOrCall = do
   name <- pIdentifier
   SAssign name <$> (symbol "=" *> pExpr) <|> SCall name <$> pArgs
 
+pImport :: Parser Stmt
+pImport = do
+  rword "traz"
+  SImportMod <$> pIdentifier <|> SImportFile <$> pStringLit
+
 pFun :: Parser Stmt
 pFun = do
   rword "função"
@@ -158,4 +166,4 @@ pFun = do
   return (SFun name params ret body)
 
 parseProgram :: FilePath -> Text -> Either (ParseErrorBundle Text Void) [Stmt]
-parseProgram = runParser (sc *> many (located pFun <|> pStmt) <* eof)
+parseProgram = runParser (sc *> many (located (pImport <|> pFun) <|> pStmt) <* eof)

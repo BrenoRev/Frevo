@@ -24,7 +24,7 @@ spec = do
 
   it "aceita nome que começa por palavra reservada" $
     mapM_ (\w -> ident w `shouldBe` Right (unpack w))
-      ["sementes", "segue_", "eu", "outro", "empresa", "Numeros", "enquantoIsso"]
+      ["sementes", "segue_", "eu", "outro", "empresa", "Numeros", "enquantoIsso", "trazendo", "traz_1"]
 
   it "rejeita toda palavra reservada como nome" $
     mapM_ (\w -> ident (pack w) `shouldSatisfy` isLeft) reservedKeywords

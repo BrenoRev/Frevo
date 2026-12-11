@@ -3,8 +3,8 @@ module Frevo.TypeCheckerSpec (spec) where
 
 import Data.Text (Text)
 import qualified Data.Text as T
-import qualified Data.Text.IO.Utf8 as T
 import Frevo.AST
+import Frevo.Loader (loadProgram)
 import Frevo.Parser (parseProgram)
 import Frevo.TypeChecker
 import Frevo.TypeEnv
@@ -22,8 +22,10 @@ rejectsAt pos err = Just (Left (TypeAt pos err))
 
 checkExample :: FilePath -> Expectation
 checkExample path = do
-  src <- T.readFile path
-  typecheck src `shouldBe` ok
+  loaded <- loadProgram path
+  case loaded of
+    Left err -> expectationFailure (show err)
+    Right prog -> typecheckProgram prog `shouldBe` Right ()
 
 spec :: Spec
 spec = do
@@ -55,6 +57,22 @@ spec = do
     it "rejeita função com nome da stdlib" $ do
       typecheck "função encanga() -> Nadica cabousse" `shouldBe` rejectsAt (1, 1) (DuplicateFun "encanga")
       typecheck "função espia(Numero x) -> Nadica cabousse" `shouldBe` rejectsAt (1, 1) (DuplicateFun "espia")
+      typecheck "função bota() -> Nadica cabousse" `shouldBe` rejectsAt (1, 1) (DuplicateFun "bota")
+      typecheck "função tira() -> Nadica cabousse" `shouldBe` rejectsAt (1, 1) (DuplicateFun "tira")
+      typecheck "função pega() -> Nadica cabousse" `shouldBe` rejectsAt (1, 1) (DuplicateFun "pega")
+      typecheck "função aplica() -> Nadica cabousse" `shouldBe` rejectsAt (1, 1) (DuplicateFun "aplica")
+      typecheck "função enxuga() -> Nadica cabousse" `shouldBe` rejectsAt (1, 1) (DuplicateFun "enxuga")
+
+    it "permite definir função com nome de módulo não importado e rejeita uso antes do traz" $ do
+      typecheck "função raiz(Numero x) -> Numero devolve x cabousse\nespia(raiz(2))" `shouldBe` ok
+      typecheck "espia(raiz(9.0))\ntraz Matematica" `shouldBe` rejectsAt (1, 1) (UndefinedFun "raiz")
+      typecheck "traz NaoExiste" `shouldBe` rejectsAt (1, 1) (UnknownModule "NaoExiste")
+
+    it "aplica e enxuga funcionam com funções do programa e de módulos trazidos" $ do
+      typecheck "traz Matematica\nRuma de Quebrado rs = aplica([4.0, 9.0], raiz)" `shouldBe` ok
+      typecheck "traz Texto\nRuma de Prosa ps = aplica([\"oi\"], maiuscula)" `shouldBe` ok
+      typecheck "Prosa junta = enxuga([\"a\", \"b\"], \"\", encanga)" `shouldBe` ok
+      typecheck "função f(Numero x) -> Numero devolve x cabousse\nRuma de Numero v = aplica([], f)" `shouldBe` ok
 
   describe "definição de função" $ do
     it "diz qual argumento está com o tipo errado" $
@@ -133,6 +151,14 @@ spec = do
     it "dizem a posição do argumento errado" $
       typeErrorMessage (ArgMismatch "f" 2 TStr TInt) `shouldBe` "o 2º argumento de f era pra ser Prosa, mas veio Numero"
 
+    it "traduzem os novos erros de módulo e alta ordem para português" $ do
+      typeErrorMessage (UnknownModule "Foo") `shouldContain` "módulo Foo"
+      typeErrorMessage (UnresolvedImport "a.frevo") `shouldContain` "a.frevo"
+      typeErrorMessage (ExpectedFunArg "aplica" 2) `shouldContain` "2º argumento de aplica"
+      typeErrorMessage (UnsupportedHigherOrderFun "espia") `shouldContain` "espia"
+      typeErrorMessage (FunArgArityMismatch "aplica" "soma" 1 2) `shouldContain` "1 argumento"
+      typeErrorMessage (InvalidFoldFun "f" TInt TBool) `shouldContain` "Certeza"
+
   it "checa ruma com 60 níveis de aninhamento sem custo exponencial" $
     typecheck ("espia(quantoTem(" <> T.replicate 60 "[" <> "1" <> T.replicate 60 "]" <> "))") `shouldBe` ok
 
@@ -144,4 +170,5 @@ spec = do
       [ "examples/01_bom_dia.frevo"
       , "examples/02_passos.frevo"
       , "examples/03_feira.frevo"
+      , "examples/04_oficina.frevo"
       ]

@@ -3,6 +3,7 @@ module Frevo.TypeSpec (spec) where
 import Control.Monad.Except (throwError)
 import Control.Monad.Reader (asks)
 import qualified Data.Map as M
+import qualified Data.Set as S
 import Frevo.AST
 import Frevo.TypeEnv
 import Test.Hspec
@@ -11,7 +12,7 @@ spec :: Spec
 spec = do
   describe "ambiente de tipos" $ do
     it "inicia vazio, sem retorno e fora de laço" $
-      emptyEnv `shouldBe` Env M.empty M.empty Nothing False
+      emptyEnv `shouldBe` Env M.empty M.empty Nothing False S.empty
 
     it "executa uma computação no ambiente informado" $
       runTC (asks varEnv) emptyEnv `shouldBe` Right M.empty
@@ -52,6 +53,7 @@ spec = do
               , funEnv = M.singleton "f" ([TInt], TBool)
               , retType = Just TStr
               , inLoop = True
+              , importedMods = S.empty
               }
           expected = env { varEnv = M.singleton "x" TInt }
       runTC (withVar "x" TInt (asks id)) env `shouldBe` Right expected
@@ -87,3 +89,14 @@ spec = do
             outside <- asks inLoop
             pure (inside, outside)
       runTC action env `shouldBe` Right (True, True)
+
+  describe "contexto de módulos" $ do
+    it "expõe funções e registra o módulo apenas dentro do escopo" $ do
+      let modFuns = M.singleton "raiz" ([TFloat], TFloat)
+          snapshot = (,) <$> asks funEnv <*> asks importedMods
+          action = do
+            inside <- withModule "Matematica" modFuns snapshot
+            outside <- snapshot
+            pure (inside, outside)
+      runTC action emptyEnv
+        `shouldBe` Right ((modFuns, S.singleton "Matematica"), (M.empty, S.empty))

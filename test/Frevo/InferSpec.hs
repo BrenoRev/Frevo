@@ -25,9 +25,13 @@ testEnv = emptyEnv
       ]
   , funEnv = M.fromList
       [ ("soma", ([TInt, TInt], TInt))
+      , ("dobro", ([TInt], TInt))
       , ("somaLista", ([TArray TInt], TInt))
+      , ("acumula", ([TArray TInt, TInt], TArray TInt))
+      , ("compara", ([TInt, TInt], TBool))
       , ("encanga", ([TStr, TStr], TStr))
       , ("avisa", ([], TUnit))
+      , ("avisaUm", ([TInt], TUnit))
       ]
   }
 
@@ -203,6 +207,75 @@ spec = do
 
     it "prioriza erro de aridade quando aridade e tipo do argumento falham juntos" $
       inferExpr (ECall "soma" [EFloat 1.5]) `shouldBe` Left (ArityMismatch "soma" 2 1)
+
+  describe "manipulação de Ruma" $ do
+    it "bota aceita lista e elemento do mesmo tipo, inclusive com []" $ do
+      inferExpr (ECall "bota" [EVar "notas", EInt 5]) `shouldBe` Right (TArray TInt)
+      inferExpr (ECall "bota" [EList [], EInt 5]) `shouldBe` Right (TArray TInt)
+      inferExpr (ECall "bota" [EList [EList [EInt 1]], EList []]) `shouldBe` Right (TArray (TArray TInt))
+      inferExpr (ECall "bota" [EList [EList []], EList [EInt 1]]) `shouldBe` Right (TArray (TArray TInt))
+
+    it "bota rejeita tipos errados, aridade errada, Nadica e [] ambíguo" $ do
+      inferExpr (ECall "bota" [EList [], EList []]) `shouldBe` Left EmptyList
+      inferExpr (ECall "bota" [EList [EList []], EInt 1]) `shouldBe` Left (EmptyListMismatch TInt)
+      inferExpr (ECall "bota" [EList [], ECall "avisa" []]) `shouldBe` Left VoidListElement
+      inferExpr (ECall "bota" [EInt 1, EInt 2]) `shouldBe` Left (InvalidArg "bota" TInt)
+      inferExpr (ECall "bota" [EVar "notas", EStr "a"]) `shouldBe` Left (ArgMismatch "bota" 2 TInt TStr)
+      inferExpr (ECall "bota" [EVar "notas"]) `shouldBe` Left (ArityMismatch "bota" 2 1)
+
+    it "tira devolve o mesmo tipo de Ruma e rejeita tipos inválidos" $ do
+      inferExpr (ECall "tira" [EVar "notas"]) `shouldBe` Right (TArray TInt)
+      inferExpr (ECall "tira" [EList []]) `shouldBe` Left EmptyList
+      inferExpr (ECall "tira" [EStr "oi"]) `shouldBe` Left (InvalidArg "tira" TStr)
+      inferExpr (ECall "tira" []) `shouldBe` Left (ArityMismatch "tira" 1 0)
+
+    it "pega devolve o tipo do elemento e exige índice Numero" $ do
+      inferExpr (ECall "pega" [EVar "notas", EInt 0]) `shouldBe` Right TInt
+      inferExpr (ECall "pega" [EList [], EInt 0]) `shouldBe` Left EmptyList
+      inferExpr (ECall "pega" [EStr "oi", EInt 0]) `shouldBe` Left (InvalidArg "pega" TStr)
+      inferExpr (ECall "pega" [EVar "notas", EFloat 1.0]) `shouldBe` Left (ArgMismatch "pega" 2 TInt TFloat)
+      inferExpr (ECall "pega" [EVar "notas"]) `shouldBe` Left (ArityMismatch "pega" 2 1)
+
+  describe "funções de alta ordem (aplica e enxuga)" $ do
+    it "aplica infere a Ruma de retorno e aceita []" $ do
+      inferExpr (ECall "aplica" [EVar "notas", EVar "dobro"]) `shouldBe` Right (TArray TInt)
+      inferExpr (ECall "aplica" [EList [], EVar "dobro"]) `shouldBe` Right (TArray TInt)
+      inferExpr (ECall "aplica" [EList [EList []], EVar "somaLista"]) `shouldBe` Right (TArray TInt)
+
+    it "aplica rejeita argumentos ou função incompatíveis" $ do
+      inferExpr (ECall "aplica" [EList [EList []], EVar "dobro"]) `shouldBe` Left (EmptyListMismatch TInt)
+      inferExpr (ECall "aplica" [EList [EStr "a"], EVar "dobro"])
+        `shouldBe` Left (ArgMismatch "aplica" 1 (TArray TInt) (TArray TStr))
+      inferExpr (ECall "aplica" [EInt 1, EVar "dobro"])
+        `shouldBe` Left (ArgMismatch "aplica" 1 (TArray TInt) TInt)
+      inferExpr (ECall "aplica" [EVar "notas", EVar "avisaUm"]) `shouldBe` Left VoidListElement
+      inferExpr (ECall "aplica" [EVar "notas", EVar "soma"])
+        `shouldBe` Left (FunArgArityMismatch "aplica" "soma" 1 2)
+      inferExpr (ECall "aplica" [EVar "notas", EVar "espia"])
+        `shouldBe` Left (UnsupportedHigherOrderFun "espia")
+      inferExpr (ECall "aplica" [EVar "notas", EInt 1]) `shouldBe` Left (ExpectedFunArg "aplica" 2)
+      inferExpr (ECall "aplica" [EVar "notas", EVar "naoExiste"]) `shouldBe` Left (UndefinedFun "naoExiste")
+      inferExpr (ECall "aplica" [EVar "notas"]) `shouldBe` Left (ArityMismatch "aplica" 2 1)
+
+    it "enxuga infere o tipo do acumulador e aceita [] na ruma e no inicial" $ do
+      inferExpr (ECall "enxuga" [EVar "notas", EInt 0, EVar "soma"]) `shouldBe` Right TInt
+      inferExpr (ECall "enxuga" [EList [], EInt 0, EVar "soma"]) `shouldBe` Right TInt
+      inferExpr (ECall "enxuga" [EVar "notas", EList [], EVar "acumula"]) `shouldBe` Right (TArray TInt)
+      inferExpr (ECall "enxuga" [EList [EStr "a"], EStr "", EVar "encanga"]) `shouldBe` Right TStr
+
+    it "enxuga rejeita função, inicial, ruma ou aridade incompatíveis" $ do
+      inferExpr (ECall "enxuga" [EVar "notas", EInt 0, EVar "dobro"])
+        `shouldBe` Left (FunArgArityMismatch "enxuga" "dobro" 2 1)
+      inferExpr (ECall "enxuga" [EVar "notas", EInt 0, EVar "compara"])
+        `shouldBe` Left (InvalidFoldFun "compara" TInt TBool)
+      inferExpr (ECall "enxuga" [EVar "notas", EStr "0", EVar "soma"])
+        `shouldBe` Left (ArgMismatch "enxuga" 2 TInt TStr)
+      inferExpr (ECall "enxuga" [EList [EStr "a"], EInt 0, EVar "soma"])
+        `shouldBe` Left (ArgMismatch "enxuga" 1 (TArray TInt) (TArray TStr))
+      inferExpr (ECall "enxuga" [EVar "notas", EInt 0, EVar "bota"])
+        `shouldBe` Left (UnsupportedHigherOrderFun "bota")
+      inferExpr (ECall "enxuga" [EVar "notas", EInt 0, EInt 1]) `shouldBe` Left (ExpectedFunArg "enxuga" 3)
+      inferExpr (ECall "enxuga" [EVar "notas", EInt 0]) `shouldBe` Left (ArityMismatch "enxuga" 3 2)
 
   describe "expressões compostas da linguagem" $ do
     it "infere expressões reais dos exemplos após o parser" $ do

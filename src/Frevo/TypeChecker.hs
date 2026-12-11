@@ -76,3 +76,17 @@ typeErrorMessage (ArgMismatch fun index expected found) =
     ++ ", mas veio " ++ typeName found
 typeErrorMessage VoidReturn =
   "função Nadica não usa devolve: ela termina no cabousse"
+typeErrorMessage (UnknownModule name) =
+  "não existe o módulo " ++ name ++ " na biblioteca padrão"
+typeErrorMessage (UnresolvedImport path) =
+  "o arquivo " ++ path ++ " precisa ser carregado antes da checagem de tipos"
+typeErrorMessage (ExpectedFunArg fun index) =
+  "o " ++ show index ++ "º argumento de " ++ fun ++ " precisa ser o nome de uma função"
+typeErrorMessage (UnsupportedHigherOrderFun name) =
+  "não dá pra passar " ++ name ++ " como função para aplica ou enxuga"
+typeErrorMessage (FunArgArityMismatch outer fun expected found) =
+  "em " ++ outer ++ ", a função " ++ fun ++ " precisa receber " ++ argCount expected
+    ++ ", mas recebe " ++ show found
+typeErrorMessage (InvalidFoldFun fun accType ret) =
+  "em enxuga, " ++ fun ++ " recebe acumulador " ++ typeName accType
+    ++ ", mas devolve " ++ typeName ret

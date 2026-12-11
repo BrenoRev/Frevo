@@ -29,6 +29,14 @@ spec = do
   it "palavra reservada como nome aponta o começo dela" $ do
     erro "Numero se = 1" `shouldStartWith` "t:1:8:"
     erro "Numero se = 1" `shouldContain` "palavra reservada"
+    erro "Numero traz = 1" `shouldStartWith` "t:1:8:"
+    erro "Numero traz = 1" `shouldContain` "palavra reservada"
+
+  it "erros em traz apontam a coluna exata" $ do
+    erro "traz" `shouldStartWith` "t:1:5:"
+    erro "traz Prosa" `shouldStartWith` "t:1:6:"
+    erro "traz Prosa" `shouldContain` "palavra reservada"
+    erro "traz \"abc" `shouldStartWith` "t:1:10:"
 
   it "identificador com _ não vira comando segue" $
     erro "se x então segue_ cabousse" `shouldStartWith` "t:1:19:"

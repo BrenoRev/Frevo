@@ -3,9 +3,9 @@ module Frevo.InterpreterSpec (spec) where
 
 import Data.IORef
 import Data.Text (Text)
-import qualified Data.Text.IO.Utf8 as T
 import Frevo.AST
 import Frevo.Interpreter
+import Frevo.Loader (loadProgram)
 import Frevo.Parser (parseProgram)
 import Frevo.TypeChecker (typecheckProgram)
 import Test.Hspec
@@ -46,8 +46,12 @@ prints src expected = runFrevo [] src `shouldReturn` (Right (), expected)
 
 runExample :: FilePath -> [String] -> String -> Expectation
 runExample path input expected = do
-  src <- T.readFile path
-  runFrevo input src `shouldReturn` (Right (), expected)
+  loaded <- loadProgram path
+  case loaded of
+    Left err -> expectationFailure (show err)
+    Right prog -> case typecheckProgram prog of
+      Left err -> expectationFailure (show err)
+      Right () -> execute input prog `shouldReturn` (Right (), expected)
 
 spec :: Spec
 spec = do
@@ -157,6 +161,35 @@ spec = do
     it "quantoTem conta itens da ruma e letras da prosa, com acento" $
       "espia(quantoTem([1, 2, 3])) espia(quantoTem(\"ação\")) espia(quantoTem(\"\"))" `prints` "3\n4\n0\n"
 
+    it "bota, tira e pega manipulam Ruma sem alterar a lista original" $
+      "Ruma de Numero xs = [10, 20]\nRuma de Numero ys = bota(xs, 30)\nRuma de Numero zs = tira(ys)\nespia(xs)\nespia(ys)\nespia(zs)\nespia(pega(ys, 0))\nespia(pega(ys, 2))\nespia(bota([], 7))"
+        `prints` "[10, 20]\n[10, 20, 30]\n[10, 20]\n10\n30\n[7]\n"
+
+    it "aplica transforma cada item usando função do programa ou de módulo" $ do
+      "função dobro(Numero x) -> Numero devolve x * 2 cabousse\nNumero dobro = 99\nespia(aplica([1, 2, 3], dobro))\nespia(aplica([], dobro))"
+        `prints` "[2, 4, 6]\n[]\n"
+      "traz Matematica\nespia(aplica([4.0, 9.0, 16.0], raiz))"
+        `prints` "[2.0, 3.0, 4.0]\n"
+
+    it "enxuga acumula da esquerda para a direita com valor inicial" $ do
+      "função sub(Numero acc, Numero x) -> Numero devolve acc - x cabousse\nespia(enxuga([1, 2, 3], 10, sub))\nespia(enxuga([], 10, sub))"
+        `prints` "4\n10\n"
+      "espia(enxuga([\"a\", \"b\", \"c\"], \"\", encanga))" `prints` "abc\n"
+      "função adicionaDobro(Ruma de Numero acc, Numero x) -> Ruma de Numero devolve bota(acc, x * 2) cabousse\nespia(enxuga([1, 2, 3], [], adicionaDobro))"
+        `prints` "[2, 4, 6]\n"
+
+    it "módulo Matematica calcula raiz, potencia, arredonda, chao, teto e absoluto" $
+      "traz Matematica\nespia(raiz(9.0))\nespia(potencia(2.0, 3.0))\nespia(arredonda(2.6))\nespia(chao(2.9))\nespia(teto(2.1))\nespia(absoluto(-4.5))"
+        `prints` "3.0\n8.0\n3\n2\n3\n4.5\n"
+
+    it "sem traz Matematica, função do programa com nome raiz roda normalmente" $
+      "função raiz(Numero x) -> Numero devolve x * x cabousse\nespia(raiz(5))"
+        `prints` "25\n"
+
+    it "módulo Texto executa maiuscula, minuscula, parte, troca e temTexto" $
+      "traz Texto\nespia(maiuscula(\"ação\"))\nespia(minuscula(\"AÇÃO\"))\nespia(parte(\"a,b,c\", \",\"))\nespia(troca(\"banana\", \"na\", \"RA\"))\nespia(troca(\"ab\", \"\", \"-\"))\nespia(temTexto(\"recife\", \"cif\"))\nespia(temTexto(\"recife\", \"xyz\"))"
+        `prints` "AÇÃO\nação\n[\"a\", \"b\", \"c\"]\nbaRARA\n-a-b-\nCerto\nErrado\n"
+
   describe "erros de execução" $ do
     it "divisão por zero de Numero e de Quebrado aponta o comando" $ do
       runFrevo [] "espia(1)\nespia(1 / 0)\nespia(2)" `shouldReturn` (Left (RuntimeAt (2, 1) DivByZero), "1\n")
@@ -169,13 +202,48 @@ spec = do
     it "pergunta sem entrada é erro de execução" $
       runFrevo [] "Prosa n = pergunta(\"? \")" `shouldReturn` (Left (RuntimeAt (1, 1) NoInput), "? ")
 
+    it "tira em ruma vazia e pega fora dos limites são erros de execução com posição" $ do
+      runFrevo [] "Ruma de Numero v = []\nespia(tira(v))"
+        `shouldReturn` (Left (RuntimeAt (2, 1) EmptyListPop), "")
+      runFrevo [] "espia(pega([10, 20], 2))"
+        `shouldReturn` (Left (RuntimeAt (1, 1) (IndexOutOfBounds 2 2)), "")
+      runFrevo [] "espia(pega([10, 20], -1))"
+        `shouldReturn` (Left (RuntimeAt (1, 1) (IndexOutOfBounds (-1) 2)), "")
+      runFrevo [] "espia(pega([10], 18446744073709551616))"
+        `shouldReturn` (Left (RuntimeAt (1, 1) (IndexOutOfBounds 18446744073709551616 1)), "")
+
+    it "erros de domínio em Matematica e Texto são erros de execução" $ do
+      runFrevo [] "traz Matematica\nespia(raiz(-1.0))"
+        `shouldReturn` (Left (RuntimeAt (2, 1) (DomainError "não dá pra tirar raiz quadrada de número negativo")), "")
+      runFrevo [] "traz Matematica\nespia(potencia(0.0, -1.0))"
+        `shouldReturn` (Left (RuntimeAt (2, 1) (DomainError "não dá pra elevar zero a expoente negativo")), "")
+      runFrevo [] "traz Matematica\nespia(potencia(-2.0, 0.5))"
+        `shouldReturn` (Left (RuntimeAt (2, 1) (DomainError "potencia não definida para esses valores")), "")
+      runFrevo [] "traz Matematica\nespia(chao(1.0e300 * 1.0e300))"
+        `shouldReturn` (Left (RuntimeAt (2, 1) (DomainError "não dá pra converter esse Quebrado para Numero")), "")
+      runFrevo [] "traz Texto\nespia(parte(\"a,b\", \"\"))"
+        `shouldReturn` (Left (RuntimeAt (2, 1) (DomainError "parte não aceita separador vazio")), "")
+
+    it "erro dentro da função passada para aplica aponta o comando da função" $
+      runFrevo [] "função inv(Numero x) -> Numero\n  devolve 10 / x\ncabousse\nespia(aplica([2, 0], inv))"
+        `shouldReturn` (Left (RuntimeAt (2, 3) DivByZero), "")
+
     it "programa mal tipado que pule a checagem trava em vez de seguir" $ do
       execute [] [SAssign "x" (EInt 1)] `shouldReturn` (Left (Stuck "atribuição a x"), "")
       execute [] [SCall "espia" [EBinOp Add (EInt 1) (EStr "a")]]
         `shouldReturn` (Left (Stuck "operação entre valores de tipos errados"), "")
+      execute [] [SCall "raiz" [EFloat 9.0]]
+        `shouldReturn` (Left (Stuck "chamada de raiz"), "")
+      execute [] [SImportMod "Inexistente"]
+        `shouldReturn` (Left (Stuck "módulo desconhecido Inexistente"), "")
+      execute [] [SImportFile "a.frevo"]
+        `shouldReturn` (Left (Stuck "arquivo não carregado a.frevo"), "")
 
-    it "mensagens começam pela linha e coluna" $
+    it "mensagens começam pela linha e coluna" $ do
       runtimeErrorMessage (RuntimeAt (2, 1) DivByZero) `shouldBe` "linha 2, coluna 1: divisão por zero"
+      runtimeErrorMessage EmptyListPop `shouldBe` "não dá pra tirar de uma ruma vazia"
+      runtimeErrorMessage (IndexOutOfBounds 5 2) `shouldBe` "índice 5 fora da ruma de tamanho 2"
+      runtimeErrorMessage (DomainError "erro") `shouldBe` "erro"
 
   describe "programas de examples/" $ do
     it "01 dá bom dia" $
@@ -188,3 +256,7 @@ spec = do
     it "03 soma a feira" $
       runExample "examples/03_feira.frevo" ["Painho"]
         "Quem vai pra feira? Bora, Painho\n3\nVixe, painho vai reclamar\n"
+
+    it "04 usa traz, módulos, operações de ruma, aplica e enxuga" $
+      runExample "examples/04_oficina.frevo" []
+        "4\n[1, 2, 3]\n[2, 4, 6, 8]\n20\n5.0\n4\n3\n4\n7.5\n[\"RECIFE\", \"OLINDA\", \"CARUARU\"]\nfrevo\nbom dia, olinda\nCerto\n"

@@ -20,6 +20,8 @@ library
     exposed-modules:  Frevo.AST
                       Frevo.Lexer
                       Frevo.Parser
+                      Frevo.Stdlib
+                      Frevo.Loader
                       Frevo.TypeEnv
                       Frevo.Infer
                       Frevo.Statement
@@ -44,6 +46,7 @@ test-suite spec
                       Frevo.ExprSpec
                       Frevo.StmtSpec
                       Frevo.ErroSpec
+                      Frevo.LoaderSpec
                       Frevo.TypeSpec
                       Frevo.InferSpec
                       Frevo.StatementSpec

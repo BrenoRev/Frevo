@@ -54,6 +54,17 @@ infer (EBinOp op left right) = do
   t2 <- infer right
   inferBinOp op t1 t2
 
+builtinArities :: [(String, Int)]
+builtinArities =
+  [ ("espia", 1)
+  , ("quantoTem", 1)
+  , ("bota", 2)
+  , ("tira", 1)
+  , ("pega", 2)
+  , ("aplica", 2)
+  , ("enxuga", 3)
+  ]
+
 inferCall :: String -> [Expr] -> TC Type
 inferCall "espia" [arg] = do
   t <- infer arg
@@ -65,17 +76,86 @@ inferCall "quantoTem" [arg] = do
     TArray _ -> return TInt
     TStr -> return TInt
     _ -> throwError (InvalidArg "quantoTem" t)
-inferCall name args
-  | name `elem` polymorphicBuiltins = throwError (ArityMismatch name 1 (length args))
-inferCall name args = do
-  funs <- asks funEnv
-  case M.lookup name funs of
-    Nothing -> throwError (UndefinedFun name)
-    Just (params, ret) -> do
-      when (length params /= length args) $
-        throwError (ArityMismatch name (length params) (length args))
-      sequence_ (zipWith3 (checkArg name) [1 ..] args params)
+inferCall "bota" [listExpr, elemExpr] = inferBota listExpr elemExpr
+inferCall "tira" [listExpr] = inferTira listExpr
+inferCall "pega" [listExpr, idxExpr] = inferPega listExpr idxExpr
+inferCall "aplica" [listExpr, funExpr] = inferAplica listExpr funExpr
+inferCall "enxuga" [listExpr, initExpr, funExpr] = inferEnxuga listExpr initExpr funExpr
+inferCall name args = case lookup name builtinArities of
+  Just expected -> throwError (ArityMismatch name expected (length args))
+  Nothing -> do
+    funs <- asks funEnv
+    case M.lookup name funs of
+      Nothing -> throwError (UndefinedFun name)
+      Just (params, ret) -> do
+        when (length params /= length args) $
+          throwError (ArityMismatch name (length params) (length args))
+        sequence_ (zipWith3 (checkArg name) [1 ..] args params)
+        return ret
+
+inferBota :: Expr -> Expr -> TC Type
+inferBota listExpr elemExpr
+  | isEmptyList listExpr && isEmptyList elemExpr = throwError EmptyList
+  | isEmptyList listExpr = do
+      tElem <- infer elemExpr
+      when (tElem == TUnit) $ throwError VoidListElement
+      check listExpr (TArray tElem)
+      return (TArray tElem)
+  | otherwise = do
+      tList <- infer listExpr
+      case tList of
+        TArray tElem -> do
+          checkArg "bota" 2 elemExpr tElem
+          return (TArray tElem)
+        _ -> throwError (InvalidArg "bota" tList)
+
+inferTira :: Expr -> TC Type
+inferTira listExpr = do
+  tList <- infer listExpr
+  case tList of
+    TArray _ -> return tList
+    _ -> throwError (InvalidArg "tira" tList)
+
+inferPega :: Expr -> Expr -> TC Type
+inferPega listExpr idxExpr = do
+  tList <- infer listExpr
+  case tList of
+    TArray tElem -> do
+      checkArg "pega" 2 idxExpr TInt
+      return tElem
+    _ -> throwError (InvalidArg "pega" tList)
+
+-- Funções de alta ordem recebem o nome de uma função com assinatura fixa em Φ.
+lookupHigherOrderFun :: String -> Int -> Expr -> TC (String, [Type], Type)
+lookupHigherOrderFun _ _ (EVar funName)
+  | funName `elem` polymorphicBuiltins = throwError (UnsupportedHigherOrderFun funName)
+  | otherwise = do
+      funs <- asks funEnv
+      case M.lookup funName funs of
+        Nothing -> throwError (UndefinedFun funName)
+        Just (params, ret) -> return (funName, params, ret)
+lookupHigherOrderFun outer idx _ = throwError (ExpectedFunArg outer idx)
+
+inferAplica :: Expr -> Expr -> TC Type
+inferAplica listExpr funExpr = do
+  (funName, params, ret) <- lookupHigherOrderFun "aplica" 2 funExpr
+  case params of
+    [tIn] -> do
+      when (ret == TUnit) $ throwError VoidListElement
+      checkArg "aplica" 1 listExpr (TArray tIn)
+      return (TArray ret)
+    _ -> throwError (FunArgArityMismatch "aplica" funName 1 (length params))
+
+inferEnxuga :: Expr -> Expr -> Expr -> TC Type
+inferEnxuga listExpr initExpr funExpr = do
+  (funName, params, ret) <- lookupHigherOrderFun "enxuga" 3 funExpr
+  case params of
+    [tAcc, tElem] -> do
+      when (ret /= tAcc) $ throwError (InvalidFoldFun funName tAcc ret)
+      checkArg "enxuga" 1 listExpr (TArray tElem)
+      checkArg "enxuga" 2 initExpr tAcc
       return ret
+    _ -> throwError (FunArgArityMismatch "enxuga" funName 2 (length params))
 
 -- Compara o tipo do próprio argumento, sem capturar erro: um erro dentro de
 -- uma chamada interna, como em f(g("x")), continua sendo de g.

@@ -257,3 +257,46 @@ spec = do
     it "poparrar no corpo da função não sai por um laço de fora" $
       checkStmts [SWhile (EBool True) [SFun "f" [] TUnit [SBreak]]]
         `shouldBe` Left BreakOutsideLoop
+
+  describe "importação de módulos (traz)" $ do
+    it "libera as funções de Matematica e Texto após o traz" $ do
+      checkStmts
+        [ SImportMod "Matematica"
+        , SDecl TFloat "r" (ECall "raiz" [EFloat 9.0])
+        , SDecl TInt "n" (ECall "arredonda" [EVar "r"])
+        ]
+        `shouldBe` Right ()
+      checkStmts
+        [ SImportMod "Texto"
+        , SDecl (TArray TStr) "ps" (ECall "parte" [EStr "a,b", EStr ","])
+        , SDecl TBool "tem" (ECall "temTexto" [EStr "recife", EStr "ci"])
+        ]
+        `shouldBe` Right ()
+
+    it "ignora traz repetido do mesmo módulo" $
+      checkStmts
+        [ SImportMod "Matematica"
+        , SImportMod "Matematica"
+        , SDecl TFloat "r" (ECall "raiz" [EFloat 4.0])
+        ]
+        `shouldBe` Right ()
+
+    it "rejeita módulo desconhecido" $
+      checkStmts [SImportMod "Inexistente"]
+        `shouldBe` Left (UnknownModule "Inexistente")
+
+    it "rejeita colisão de nome entre função do programa e módulo importado" $ do
+      checkStmts
+        [ SFun "raiz" [(TFloat, "x")] TFloat [SReturn (EVar "x")]
+        , SImportMod "Matematica"
+        ]
+        `shouldBe` Left (DuplicateFun "raiz")
+      checkStmts
+        [ SImportMod "Matematica"
+        , SFun "raiz" [(TFloat, "x")] TFloat [SReturn (EVar "x")]
+        ]
+        `shouldBe` Left (DuplicateFun "raiz")
+
+    it "rejeita SImportFile que não passou pelo carregador" $
+      checkStmts [SImportFile "util.frevo"]
+        `shouldBe` Left (UnresolvedImport "util.frevo")

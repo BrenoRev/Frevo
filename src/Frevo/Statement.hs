@@ -7,9 +7,11 @@ import Control.Monad.Except (throwError)
 import Control.Monad.Reader (asks)
 import Data.List (nub, (\\))
 import qualified Data.Map as M
+import qualified Data.Set as S
 
 import Frevo.AST
 import Frevo.Infer (check, infer)
+import Frevo.Stdlib (lookupModule)
 import Frevo.TypeEnv
 
 checkBlock :: [Stmt] -> TC ()
@@ -86,6 +88,22 @@ checkBlock (SFun name params ret body : stmts) = do
     when (ret /= TUnit && not (alwaysReturns body)) $
       throwError (MissingReturn name)
     checkBlock stmts
+
+checkBlock (SImportMod modName : stmts) = do
+  imported <- asks importedMods
+  if S.member modName imported
+    then checkBlock stmts
+    else case lookupModule modName of
+      Nothing -> throwError (UnknownModule modName)
+      Just modFuns -> do
+        funs <- asks funEnv
+        let hasConflict name = M.member name funs || name `elem` polymorphicBuiltins
+        case filter hasConflict (M.keys modFuns) of
+          name : _ -> throwError (DuplicateFun name)
+          [] -> withModule modName modFuns (checkBlock stmts)
+
+checkBlock (SImportFile path : _) =
+  throwError (UnresolvedImport path)
 
 checkParams :: String -> [String] -> TC ()
 checkParams fun names = case names \\ nub names of

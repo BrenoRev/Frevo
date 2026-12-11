@@ -5,6 +5,7 @@ module Frevo.Interpreter
   , runtimeErrorMessage
   ) where
 
+import Control.Monad (foldM)
 import Control.Monad.Except (ExceptT, catchError, runExceptT, throwError)
 import Control.Monad.IO.Class (liftIO)
 import Control.Monad.Reader (ReaderT, asks, runReaderT)
@@ -12,8 +13,11 @@ import Control.Monad.State.Strict (StateT, evalStateT, gets, modify)
 import Data.List (intercalate)
 import qualified Data.Map.Strict as M
 import Data.Maybe (mapMaybe)
-import Numeric (showFFloat)
+import qualified Data.Set as S
+import qualified Data.Text as T
 import Frevo.AST
+import Frevo.Stdlib (lookupModule, moduleOfFun)
+import Numeric (showFFloat)
 
 -- Campos estritos: sem isso, "total = total + 1" num laço longo empilha contas
 -- por fazer até estourar a memória.
@@ -31,6 +35,9 @@ data Value
 data RuntimeError
   = DivByZero
   | NoInput
+  | EmptyListPop
+  | IndexOutOfBounds Integer Int
+  | DomainError String
   | Stuck String
   | RuntimeAt Pos RuntimeError
   deriving (Show, Eq)
@@ -48,6 +55,7 @@ data Function = Function [String] [Stmt]
 data Store = Store
   { scopes :: [M.Map String Value]
   , functions :: M.Map String Function
+  , loadedModules :: S.Set String
   }
 
 type Eval a = ReaderT Console (StateT Store (ExceptT RuntimeError IO)) a
@@ -58,7 +66,7 @@ data Outcome = Normal | Break | Continue | Return Value
 runProgram :: Console -> [Stmt] -> IO (Either RuntimeError ())
 runProgram console prog = runExceptT (evalStateT (runReaderT top console) emptyStore)
   where
-    emptyStore = Store [M.empty] M.empty
+    emptyStore = Store [M.empty] M.empty S.empty
     top = do
       _ <- execStmts prog
       return ()
@@ -112,6 +120,14 @@ exec (SFun name params _ body) = do
   let fun = Function (map snd params) body
   modify (\s -> s { functions = M.insert name fun (functions s) })
   return Normal
+exec (SImportMod modName) =
+  case lookupModule modName of
+    Nothing -> throwError (Stuck ("módulo desconhecido " ++ modName))
+    Just _ -> do
+      modify (\s -> s { loadedModules = S.insert modName (loadedModules s) })
+      return Normal
+exec (SImportFile path) =
+  throwError (Stuck ("arquivo não carregado " ++ path))
 
 -- Uma volta do laço: prepara o escopo, roda o corpo e decide entre a próxima
 -- volta (next) e a saída.
@@ -214,7 +230,19 @@ numOp wrap divide op a b = case op of
   Ge -> return (VBool (a >= b))
   _ -> throwError (Stuck "operador lógico entre números")
 
+-- aplica e enxuga recebem o nome da função sem avaliá-lo como variável.
 evalCall :: String -> [Expr] -> Eval Value
+evalCall "aplica" [listExpr, EVar funName] = do
+  items <- eval listExpr
+  case items of
+    VList values -> VList <$> mapM (\v -> call funName [v]) values
+    _ -> throwError (Stuck "aplica fora de Ruma")
+evalCall "enxuga" [listExpr, initExpr, EVar funName] = do
+  items <- eval listExpr
+  initVal <- eval initExpr
+  case items of
+    VList values -> foldM (\acc v -> call funName [acc, v]) initVal values
+    _ -> throwError (Stuck "enxuga fora de Ruma")
 evalCall name args = do
   values <- mapM eval args
   call name values
@@ -231,12 +259,71 @@ call "pergunta" [VStr prompt] = do
 call "encanga" [VStr a, VStr b] = return (VStr (a ++ b))
 call "quantoTem" [VList values] = return (VInt (toInteger (length values)))
 call "quantoTem" [VStr s] = return (VInt (toInteger (length s)))
+call "bota" [VList values, item] = return (VList (values ++ [item]))
+call "tira" [VList values] = case dropLast values of
+  Just rest -> return (VList rest)
+  Nothing -> throwError EmptyListPop
+call "pega" [VList values, VInt idx] = case indexAt idx values of
+  Just item -> return item
+  Nothing -> throwError (IndexOutOfBounds idx (length values))
 call name values = do
   funs <- gets functions
   case M.lookup name funs of
     Just (Function params body)
       | length params == length values -> callUser params body values
-    _ -> throwError (Stuck ("chamada de " ++ name))
+    _ -> do
+      mods <- gets loadedModules
+      case moduleOfFun name of
+        Just modName | S.member modName mods -> callStdlib name values
+        _ -> throwError (Stuck ("chamada de " ++ name))
+
+callStdlib :: String -> [Value] -> Eval Value
+callStdlib "raiz" [VFloat x] =
+  if x < 0 || isNaN x
+    then throwError (DomainError "não dá pra tirar raiz quadrada de número negativo")
+    else return (VFloat (sqrt x))
+callStdlib "potencia" [VFloat a, VFloat b] =
+  if a == 0 && b < 0
+    then throwError (DomainError "não dá pra elevar zero a expoente negativo")
+    else do
+      let res = a ** b
+      if isNaN res
+        then throwError (DomainError "potencia não definida para esses valores")
+        else return (VFloat res)
+callStdlib "arredonda" [VFloat x] = toWhole round x
+callStdlib "chao" [VFloat x] = toWhole floor x
+callStdlib "teto" [VFloat x] = toWhole ceiling x
+callStdlib "absoluto" [VFloat x] = return (VFloat (abs x))
+callStdlib "maiuscula" [VStr s] = return (VStr (T.unpack (T.toUpper (T.pack s))))
+callStdlib "minuscula" [VStr s] = return (VStr (T.unpack (T.toLower (T.pack s))))
+callStdlib "parte" [VStr s, VStr sep] =
+  if null sep
+    then throwError (DomainError "parte não aceita separador vazio")
+    else return (VList (map (VStr . T.unpack) (T.splitOn (T.pack sep) (T.pack s))))
+callStdlib "troca" [VStr s, VStr old, VStr new] =
+  if null old
+    then return (VStr (concatMap (\c -> new ++ [c]) s ++ new))
+    else return (VStr (T.unpack (T.replace (T.pack old) (T.pack new) (T.pack s))))
+callStdlib "temTexto" [VStr s, VStr sub] =
+  return (VBool (T.isInfixOf (T.pack sub) (T.pack s)))
+callStdlib name _ = throwError (Stuck ("chamada de " ++ name))
+
+toWhole :: (Double -> Integer) -> Double -> Eval Value
+toWhole convert x =
+  if isNaN x || isInfinite x
+    then throwError (DomainError "não dá pra converter esse Quebrado para Numero")
+    else return (VInt (convert x))
+
+dropLast :: [a] -> Maybe [a]
+dropLast [] = Nothing
+dropLast [_] = Just []
+dropLast (x : xs) = (x :) <$> dropLast xs
+
+indexAt :: Integer -> [a] -> Maybe a
+indexAt i _ | i < 0 = Nothing
+indexAt _ [] = Nothing
+indexAt 0 (x : _) = Just x
+indexAt i (_ : xs) = indexAt (i - 1) xs
 
 -- O corpo roda numa pilha só com os parâmetros, como o type checker supôs; a
 -- pilha de quem chamou volta no fim.
@@ -275,5 +362,9 @@ runtimeErrorMessage (RuntimeAt (line, col) err) =
   "linha " ++ show line ++ ", coluna " ++ show col ++ ": " ++ runtimeErrorMessage err
 runtimeErrorMessage DivByZero = "divisão por zero"
 runtimeErrorMessage NoInput = "pergunta ficou sem resposta: a entrada acabou"
+runtimeErrorMessage EmptyListPop = "não dá pra tirar de uma ruma vazia"
+runtimeErrorMessage (IndexOutOfBounds idx len) =
+  "índice " ++ show idx ++ " fora da ruma de tamanho " ++ show len
+runtimeErrorMessage (DomainError msg) = msg
 runtimeErrorMessage (Stuck what) =
   "erro interno, o checador de tipos deixou passar: " ++ what

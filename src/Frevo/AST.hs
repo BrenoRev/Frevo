@@ -33,6 +33,8 @@ data Stmt
   | SBreak
   | SContinue
   | SFun String [(Type, String)] Type [Stmt]
+  | SImportMod String
+  | SImportFile FilePath
   -- O parser embrulha cada comando com a posição dele; quem monta a AST à mão
   -- pode omitir.
   | SAt Pos Stmt
