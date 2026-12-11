@@ -78,8 +78,8 @@ resolveStmt readSource _ visiting currentPath (SImportFile target) =
   loadImported readSource Nothing visiting currentPath target
 resolveStmt _ True _ _ stmt@(SAt _ (SImportMod _)) = return [stmt]
 resolveStmt _ True _ _ stmt@(SImportMod _) = return [stmt]
-resolveStmt _ True _ _ stmt@(SAt _ (SFun _ _ _ _)) = return [stmt]
-resolveStmt _ True _ _ stmt@(SFun _ _ _ _) = return [stmt]
+resolveStmt _ True _ _ stmt@(SAt _ SFun {}) = return [stmt]
+resolveStmt _ True _ _ stmt@SFun {} = return [stmt]
 -- Arquivo importado só expõe funções e seus traz; comandos soltos não rodam.
 resolveStmt _ True _ _ _ = return []
 resolveStmt _ False _ _ stmt = return [stmt]

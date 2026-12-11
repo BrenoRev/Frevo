@@ -93,7 +93,7 @@ spec = do
   describe "contexto de módulos" $ do
     it "expõe funções e registra o módulo apenas dentro do escopo" $ do
       let modFuns = M.singleton "raiz" ([TFloat], TFloat)
-          snapshot = (,) <$> asks funEnv <*> asks importedMods
+          snapshot = asks (\e -> (funEnv e, importedMods e))
           action = do
             inside <- withModule "Matematica" modFuns snapshot
             outside <- snapshot
