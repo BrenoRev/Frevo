@@ -1,4 +1,5 @@
 import io
+import sys
 import unittest
 from unittest.mock import patch
 
@@ -271,6 +272,75 @@ class TestPosicaoEExecucao(unittest.TestCase):
         )
         self.assertEqual(out.getvalue(), esperado)
 
+class TestDivergenciasReview(unittest.TestCase):
+    def setUp(self):
+        rt._frevo_set_pos("")
+
+    def test_espia_numero_com_mais_de_4300_digitos(self):
+        out = io.StringIO()
+        x = 10
+        for _ in range(13):
+            x = x * x
+
+        def programa():
+            rt._frevo_espia(x)
+
+        old_limit = (
+            sys.get_int_max_str_digits()
+            if hasattr(sys, "set_int_max_str_digits")
+            else None
+        )
+        try:
+            with patch("sys.stdout", out):
+                rt._frevo_run(programa)
+        finally:
+            if old_limit is not None:
+                sys.set_int_max_str_digits(old_limit)
+
+        self.assertEqual(out.getvalue(), "1" + "0" * 8192 + "\n")
+
+    def test_recursao_profunda_vira_erro_de_execucao_da_frevo(self):
+        err = io.StringIO()
+
+        @rt._frevo_func
+        def fn_desce(n):
+            if n == 0:
+                return 0
+            return fn_desce(n - 1)
+
+        def programa():
+            rt._frevo_set_pos("t, linha 5, coluna 1")
+            fn_desce(100000)
+
+        with patch("sys.stderr", err):
+            with self.assertRaises(SystemExit) as ctx:
+                rt._frevo_run(programa)
+        self.assertEqual(ctx.exception.code, 1)
+        self.assertEqual(
+            err.getvalue(),
+            "Eita, deu ruim rodando o programa:\nt, linha 5, coluna 1: limite de recursão excedido\n",
+        )
+
+    def test_pergunta_preserva_cr_sozinho_na_entrada(self):
+        raw = io.TextIOWrapper(io.BytesIO(b"a\rb\n"), encoding="utf-8", newline=None)
+        out = io.StringIO()
+        lido = []
+
+        def programa():
+            lido.append(rt._frevo_pergunta(""))
+
+        with patch("sys.stdin", raw), patch("sys.stdout", out):
+            rt._frevo_run(programa)
+
+        self.assertEqual(lido, ["a\rb"])
+        self.assertEqual(rt._frevo_quantoTem(lido[0]), 3)
+
+        with patch("sys.stdin", io.StringIO("a\r")), patch("sys.stdout", io.StringIO()):
+            self.assertEqual(rt._frevo_pergunta(""), "a\r")
+
+    def test_minuscula_nao_aplica_regra_do_sigma_final(self):
+        self.assertEqual(rt._frevo_minuscula("ΣΑΣ"), "σασ")
+        self.assertEqual(rt._frevo_minuscula("İ"), "i\u0307")
 
 if __name__ == "__main__":
     unittest.main()

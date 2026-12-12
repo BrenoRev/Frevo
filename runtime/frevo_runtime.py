@@ -35,8 +35,11 @@ def _frevo_func(fn):
 
 
 def _frevo_run(main_fn) -> None:
+    if hasattr(sys, "set_int_max_str_digits"):
+        sys.set_int_max_str_digits(0)
+
     try:
-        sys.stdin.reconfigure(encoding="utf-8", newline=None)
+        sys.stdin.reconfigure(encoding="utf-8", newline="\n")
         sys.stdout.reconfigure(encoding="utf-8")
         sys.stderr.reconfigure(encoding="utf-8")
     except AttributeError:
@@ -45,6 +48,11 @@ def _frevo_run(main_fn) -> None:
     try:
         main_fn()
     except FrevoRuntimeError as err:
+        sys.stderr.write("Eita, deu ruim rodando o programa:\n")
+        sys.stderr.write(err.format_error() + "\n")
+        sys.exit(1)
+    except RecursionError:
+        err = FrevoRuntimeError("limite de recursão excedido", _frevo_pos)
         sys.stderr.write("Eita, deu ruim rodando o programa:\n")
         sys.stderr.write(err.format_error() + "\n")
         sys.exit(1)
@@ -120,7 +128,7 @@ def _frevo_pergunta(prompt: str) -> str:
         )
     if line.endswith("\r\n"):
         return line[:-2]
-    if line.endswith("\n") or line.endswith("\r"):
+    if line.endswith("\n"):
         return line[:-1]
     return line
 
@@ -226,7 +234,7 @@ def _frevo_maiuscula(s: str) -> str:
 
 
 def _frevo_minuscula(s: str) -> str:
-    return s.lower()
+    return "".join(c.lower() for c in s)
 
 
 def _frevo_parte(s: str, sep: str) -> list:
