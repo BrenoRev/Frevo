@@ -31,4 +31,10 @@ else
   echo "hlint não instalado: o CI vai rodar essa etapa"
 fi
 
+if command -v python3 > /dev/null; then
+  python3 -B -m unittest discover -s runtime -v
+else
+  echo "python3 não instalado: testes do runtime não executados"
+fi
+
 echo "Tudo certo."
