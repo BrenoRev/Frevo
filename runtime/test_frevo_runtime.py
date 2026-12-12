@@ -272,7 +272,7 @@ class TestPosicaoEExecucao(unittest.TestCase):
         )
         self.assertEqual(out.getvalue(), esperado)
 
-class TestDivergenciasReview(unittest.TestCase):
+class TestEquivalenciaInterpretador(unittest.TestCase):
     def setUp(self):
         rt._frevo_set_pos("")
 
