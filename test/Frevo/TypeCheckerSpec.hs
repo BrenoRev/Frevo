@@ -1,29 +1,48 @@
 {-# LANGUAGE OverloadedStrings #-}
 module Frevo.TypeCheckerSpec (spec) where
 
+import Control.Monad (void)
+import Data.Either (isRight)
 import Data.Text (Text)
 import qualified Data.Text as T
-import qualified Data.Text.IO.Utf8 as T
 import Frevo.AST
+import Frevo.Loader (loadProgram)
 import Frevo.Parser (parseProgram)
 import Frevo.TypeChecker
 import Frevo.TypeEnv
+import Frevo.TypedAST
 import Test.Hspec
 
 -- Nothing quando o parser rejeita: a checagem nem começa.
 typecheck :: Text -> Maybe (Either TypeError ())
-typecheck src = either (const Nothing) (Just . typecheckProgram) (parseProgram "t" src)
+typecheck src = either (const Nothing) (Just . void . typecheckProgram) (parseProgram "t" src)
+
+typecheckTyped :: Text -> Maybe (Either TypeError [TStmt])
+typecheckTyped src = either (const Nothing) (Just . typecheckProgram) (parseProgram "t" src)
+
+typedProg :: Text -> Maybe (Either TypeError [TStmt])
+typedProg src = fmap (map withoutPos) <$> typecheckTyped src
+
+withoutPos :: TStmt -> TStmt
+withoutPos (TSAt _ stmt) = withoutPos stmt
+withoutPos (TSIf cond thenBody elseBody) = TSIf cond (map withoutPos thenBody) (map withoutPos <$> elseBody)
+withoutPos (TSWhile cond body) = TSWhile cond (map withoutPos body)
+withoutPos (TSFor ty var iter body) = TSFor ty var iter (map withoutPos body)
+withoutPos (TSFun name params ret body) = TSFun name params ret (map withoutPos body)
+withoutPos stmt = stmt
 
 ok :: Maybe (Either TypeError ())
 ok = Just (Right ())
 
-rejectsAt :: Pos -> TypeError -> Maybe (Either TypeError ())
-rejectsAt pos err = Just (Left (TypeAt pos err))
+rejectsAt :: (Int, Int) -> TypeError -> Maybe (Either TypeError ())
+rejectsAt (line, col) err = Just (Left (TypeAt (Pos "t" line col) err))
 
 checkExample :: FilePath -> Expectation
 checkExample path = do
-  src <- T.readFile path
-  typecheck src `shouldBe` ok
+  loaded <- loadProgram path
+  case loaded of
+    Left err -> expectationFailure (show err)
+    Right prog -> typecheckProgram prog `shouldSatisfy` isRight
 
 spec :: Spec
 spec = do
@@ -55,6 +74,22 @@ spec = do
     it "rejeita função com nome da stdlib" $ do
       typecheck "função encanga() -> Nadica cabousse" `shouldBe` rejectsAt (1, 1) (DuplicateFun "encanga")
       typecheck "função espia(Numero x) -> Nadica cabousse" `shouldBe` rejectsAt (1, 1) (DuplicateFun "espia")
+      typecheck "função bota() -> Nadica cabousse" `shouldBe` rejectsAt (1, 1) (DuplicateFun "bota")
+      typecheck "função tira() -> Nadica cabousse" `shouldBe` rejectsAt (1, 1) (DuplicateFun "tira")
+      typecheck "função pega() -> Nadica cabousse" `shouldBe` rejectsAt (1, 1) (DuplicateFun "pega")
+      typecheck "função aplica() -> Nadica cabousse" `shouldBe` rejectsAt (1, 1) (DuplicateFun "aplica")
+      typecheck "função enxuga() -> Nadica cabousse" `shouldBe` rejectsAt (1, 1) (DuplicateFun "enxuga")
+
+    it "permite definir função com nome de módulo não importado e rejeita uso antes do traz" $ do
+      typecheck "função raiz(Numero x) -> Numero devolve x cabousse\nespia(raiz(2))" `shouldBe` ok
+      typecheck "espia(raiz(9.0))\ntraz Matematica" `shouldBe` rejectsAt (1, 1) (UndefinedFun "raiz")
+      typecheck "traz NaoExiste" `shouldBe` rejectsAt (1, 1) (UnknownModule "NaoExiste")
+
+    it "aplica e enxuga funcionam com funções do programa e de módulos trazidos" $ do
+      typecheck "traz Matematica\nRuma de Quebrado rs = aplica([4.0, 9.0], raiz)" `shouldBe` ok
+      typecheck "traz Texto\nRuma de Prosa ps = aplica([\"oi\"], maiuscula)" `shouldBe` ok
+      typecheck "Prosa junta = enxuga([\"a\", \"b\"], \"\", encanga)" `shouldBe` ok
+      typecheck "função f(Numero x) -> Numero devolve x cabousse\nRuma de Numero v = aplica([], f)" `shouldBe` ok
 
   describe "definição de função" $ do
     it "diz qual argumento está com o tipo errado" $
@@ -118,9 +153,11 @@ spec = do
       typecheck "função f() -> Numero\n  devolve \"a\"\ncabousse" `shouldBe` rejectsAt (2, 3) (TypeMismatch TInt TStr)
 
   describe "mensagens" $ do
-    it "começam pela linha e coluna" $
-      typeErrorMessage (TypeAt (3, 5) (UndefinedVar "x"))
+    it "começam pelo arquivo, linha e coluna" $ do
+      typeErrorMessage (TypeAt (Pos "" 3 5) (UndefinedVar "x"))
         `shouldBe` "linha 3, coluna 5: a variável x não foi declarada"
+      typeErrorMessage (TypeAt (Pos "lib/m.frevo" 4 5) (UndefinedVar "x"))
+        `shouldBe` "lib/m.frevo, linha 4, coluna 5: a variável x não foi declarada"
 
     it "usam o nome do tipo na Frevo" $
       typeErrorMessage (TypeMismatch (TArray TStr) TFloat)
@@ -133,6 +170,59 @@ spec = do
     it "dizem a posição do argumento errado" $
       typeErrorMessage (ArgMismatch "f" 2 TStr TInt) `shouldBe` "o 2º argumento de f era pra ser Prosa, mas veio Numero"
 
+    it "traduzem os novos erros de módulo e alta ordem para português" $ do
+      typeErrorMessage (UnknownModule "Foo") `shouldContain` "módulo Foo"
+      typeErrorMessage (UnresolvedImport "a.frevo") `shouldContain` "a.frevo"
+      typeErrorMessage (ExpectedFunArg "aplica" 2) `shouldContain` "2º argumento de aplica"
+      typeErrorMessage (UnsupportedHigherOrderFun "espia") `shouldContain` "espia"
+      typeErrorMessage (FunArgArityMismatch "aplica" "soma" 1 2) `shouldContain` "1 argumento"
+      typeErrorMessage (InvalidFoldFun "f" TInt TBool) `shouldContain` "Certeza"
+      typeErrorMessage (InvalidOp Mod TFloat TFloat) `shouldBe` "não dá pra usar % entre Quebrado e Quebrado"
+
+  describe "AST tipada" $ do
+    it "distingue divisão inteira de divisão real no tipo anotado" $
+      typedProg "Numero a = 7 / 2\nQuebrado b = 7.0 / 2.0"
+        `shouldBe` Just
+          ( Right
+              [ TSDecl TInt "a" (TEBinOp TInt Div (TEInt 7) (TEInt 2))
+              , TSDecl TFloat "b" (TEBinOp TFloat Div (TEFloat 7.0) (TEFloat 2.0))
+              ]
+          )
+
+    it "anota o tipo de listas vazias herdado pelo contexto e o elemento do pracada" $
+      typedProg "Ruma de Numero xs = []\nCerteza eq = xs == []\npracada x em xs faça espia(x) cabousse"
+        `shouldBe` Just
+          ( Right
+              [ TSDecl (TArray TInt) "xs" (TEList TInt [])
+              , TSDecl TBool "eq" (TEBinOp TBool Eq (TEVar (TArray TInt) "xs") (TEList TInt []))
+              , TSFor TInt "x" (TEVar (TArray TInt) "xs") [TSCall (TECall TUnit "espia" [TEVar TInt "x"])]
+              ]
+          )
+
+    it "gera nós específicos TEAplica e TEEnxuga com os tipos resolvidos" $
+      typedProg "função dobro(Numero x) -> Numero devolve x * 2 cabousse\nfunção soma(Numero a, Numero b) -> Numero devolve a + b cabousse\nRuma de Numero ys = aplica([], dobro)\nNumero s = enxuga(ys, 0, soma)"
+        `shouldBe` Just
+          ( Right
+              [ TSFun "dobro" [(TInt, "x")] TInt [TSReturn TInt (TEBinOp TInt Mul (TEVar TInt "x") (TEInt 2))]
+              , TSFun "soma" [(TInt, "a"), (TInt, "b")] TInt [TSReturn TInt (TEBinOp TInt Add (TEVar TInt "a") (TEVar TInt "b"))]
+              , TSDecl (TArray TInt) "ys" (TEAplica TInt TInt (TEList TInt []) "dobro")
+              , TSDecl TInt "s" (TEEnxuga TInt TInt (TEVar (TArray TInt) "ys") (TEInt 0) "soma")
+              ]
+          )
+
+    it "preserva a posição TSAt e a ordem dos elementos em lista mista com []" $
+      typecheckTyped "Ruma de Ruma de Numero m = [[], [1], []]"
+        `shouldBe` Just
+          ( Right
+              [ TSAt (Pos "t" 1 1)
+                  ( TSDecl
+                      (TArray (TArray TInt))
+                      "m"
+                      (TEList (TArray TInt) [TEList TInt [], TEList TInt [TEInt 1], TEList TInt []])
+                  )
+              ]
+          )
+
   it "checa ruma com 60 níveis de aninhamento sem custo exponencial" $
     typecheck ("espia(quantoTem(" <> T.replicate 60 "[" <> "1" <> T.replicate 60 "]" <> "))") `shouldBe` ok
 
@@ -144,4 +234,5 @@ spec = do
       [ "examples/01_bom_dia.frevo"
       , "examples/02_passos.frevo"
       , "examples/03_feira.frevo"
+      , "examples/04_oficina.frevo"
       ]

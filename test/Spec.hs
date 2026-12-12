@@ -3,6 +3,7 @@ import qualified Frevo.ExprSpec
 import qualified Frevo.InferSpec
 import qualified Frevo.InterpreterSpec
 import qualified Frevo.LexerSpec
+import qualified Frevo.LoaderSpec
 import qualified Frevo.StatementSpec
 import qualified Frevo.StmtSpec
 import qualified Frevo.TypeCheckerSpec
@@ -15,6 +16,7 @@ main = hspec $ do
   describe "expressões" Frevo.ExprSpec.spec
   describe "comandos" Frevo.StmtSpec.spec
   describe "erros e casos de borda" Frevo.ErroSpec.spec
+  describe "carregamento de arquivos" Frevo.LoaderSpec.spec
   describe "ambiente de tipos" Frevo.TypeSpec.spec
   describe "inferência de tipos" Frevo.InferSpec.spec
   describe "checagem de comandos" Frevo.StatementSpec.spec

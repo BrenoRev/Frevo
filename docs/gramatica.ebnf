@@ -6,7 +6,7 @@
      nam             prefixo
      == <= >= < >    não associa: a < b < c é erro
      + -             associa à esquerda
-     * /             associa à esquerda
+     * / %           associa à esquerda
      -               prefixo
 
    Todo bloco fecha com "cabousse", então não há dangling else.
@@ -14,7 +14,9 @@
    reservada, tipo ou identificador, e nenhuma expressão continua
    com um desses. *)
 
-program = { fundef | stmt } ;
+program = { import | fundef | stmt } ;
+
+import  = "traz" ( ident | string ) ;
 
 fundef  = "função" ident "(" [ param { "," param } ] ")" "->" ( type | "Nadica" )
           { stmt } "cabousse" ;
@@ -36,7 +38,7 @@ and     = not { "e" not } ;
 not     = [ "nam" ] cmp ;
 cmp     = add [ ( "==" | "<=" | ">=" | "<" | ">" ) add ] ;
 add     = mul { ( "+" | "-" ) mul } ;
-mul     = unary { ( "*" | "/" ) unary } ;
+mul     = unary { ( "*" | "/" | "%" ) unary } ;
 unary   = [ "-" ] primary ;
 primary = int | float | string | "Certo" | "Errado"
         | "[" [ expr { "," expr } ] "]"
@@ -63,5 +65,5 @@ comment = "#" { qualquer caractere exceto fim de linha } ;
 
    Palavras reservadas:
      se então sinão cabousse enquanto faça pracada em poparrar segue
-     função devolve e ou nam Certo Errado
+     função devolve traz e ou nam Certo Errado
      Numero Quebrado Prosa Certeza Ruma de Nadica *)

@@ -1,13 +1,17 @@
 module Frevo.StatementSpec (spec) where
 
+import Control.Monad (void)
 import qualified Data.Map as M
 import Frevo.AST
-import Frevo.Statement (checkBlock)
+import Frevo.Statement (checkBlockTyped)
 import Frevo.TypeEnv
 import Test.Hspec
 
 checkStmts :: [Stmt] -> Either TypeError ()
-checkStmts stmts = runTC (checkBlock stmts) emptyEnv
+checkStmts = checkStmtsIn emptyEnv
+
+checkStmtsIn :: Env -> [Stmt] -> Either TypeError ()
+checkStmtsIn env stmts = void (runTC (checkBlockTyped stmts) env)
 
 spec :: Spec
 spec = do
@@ -174,7 +178,7 @@ spec = do
   describe "chamadas de comando e retorno" $ do
     it "aceita chamada de função registrada no ambiente como comando" $ do
       let env = emptyEnv { funEnv = M.singleton "avisa" ([TFloat, TFloat], TUnit) }
-      runTC (checkBlock [SCall "avisa" [EFloat 10.5, EFloat 20.0]]) env
+      checkStmtsIn env [SCall "avisa" [EFloat 10.5, EFloat 20.0]]
         `shouldBe` Right ()
 
     it "rejeita devolve fora de função" $
@@ -183,12 +187,12 @@ spec = do
 
     it "aceita devolve [] quando a função retorna Ruma de T" $ do
       let env = emptyEnv { retType = Just (TArray TInt) }
-      runTC (checkBlock [SReturn (EList [])]) env
+      checkStmtsIn env [SReturn (EList [])]
         `shouldBe` Right ()
 
     it "rejeita devolve com tipo diferente do retorno da função" $ do
       let env = emptyEnv { retType = Just TInt }
-      runTC (checkBlock [SReturn (EBool True)]) env
+      checkStmtsIn env [SReturn (EBool True)]
         `shouldBe` Left (TypeMismatch TInt TBool)
 
     it "rejeita chamada de função não declarada como comando" $
@@ -197,7 +201,7 @@ spec = do
 
     it "rejeita chamada como comando com número errado de argumentos" $ do
       let env = emptyEnv { funEnv = M.singleton "avisa" ([TFloat, TFloat], TUnit) }
-      runTC (checkBlock [SCall "avisa" [EFloat 10.5]]) env
+      checkStmtsIn env [SCall "avisa" [EFloat 10.5]]
         `shouldBe` Left (ArityMismatch "avisa" 2 1)
 
   describe "definição de função" $ do
@@ -257,3 +261,46 @@ spec = do
     it "poparrar no corpo da função não sai por um laço de fora" $
       checkStmts [SWhile (EBool True) [SFun "f" [] TUnit [SBreak]]]
         `shouldBe` Left BreakOutsideLoop
+
+  describe "importação de módulos (traz)" $ do
+    it "libera as funções de Matematica e Texto após o traz" $ do
+      checkStmts
+        [ SImportMod "Matematica"
+        , SDecl TFloat "r" (ECall "raiz" [EFloat 9.0])
+        , SDecl TInt "n" (ECall "arredonda" [EVar "r"])
+        ]
+        `shouldBe` Right ()
+      checkStmts
+        [ SImportMod "Texto"
+        , SDecl (TArray TStr) "ps" (ECall "parte" [EStr "a,b", EStr ","])
+        , SDecl TBool "tem" (ECall "temTexto" [EStr "recife", EStr "ci"])
+        ]
+        `shouldBe` Right ()
+
+    it "ignora traz repetido do mesmo módulo" $
+      checkStmts
+        [ SImportMod "Matematica"
+        , SImportMod "Matematica"
+        , SDecl TFloat "r" (ECall "raiz" [EFloat 4.0])
+        ]
+        `shouldBe` Right ()
+
+    it "rejeita módulo desconhecido" $
+      checkStmts [SImportMod "Inexistente"]
+        `shouldBe` Left (UnknownModule "Inexistente")
+
+    it "rejeita colisão de nome entre função do programa e módulo importado" $ do
+      checkStmts
+        [ SFun "raiz" [(TFloat, "x")] TFloat [SReturn (EVar "x")]
+        , SImportMod "Matematica"
+        ]
+        `shouldBe` Left (DuplicateFun "raiz")
+      checkStmts
+        [ SImportMod "Matematica"
+        , SFun "raiz" [(TFloat, "x")] TFloat [SReturn (EVar "x")]
+        ]
+        `shouldBe` Left (DuplicateFun "raiz")
+
+    it "rejeita SImportFile que não passou pelo carregador" $
+      checkStmts [SImportFile "util.frevo"]
+        `shouldBe` Left (UnresolvedImport "util.frevo")

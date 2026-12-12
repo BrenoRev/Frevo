@@ -1,12 +1,17 @@
 module Frevo.AST where
 
--- Linha e coluna em que um comando começa.
-type Pos = (Int, Int)
+-- Arquivo, linha e coluna em que um comando começa.
+data Pos = Pos FilePath Int Int
+  deriving (Show, Eq)
+
+formatPos :: Pos -> String
+formatPos (Pos "" line col) = "linha " ++ show line ++ ", coluna " ++ show col
+formatPos (Pos file line col) = file ++ ", linha " ++ show line ++ ", coluna " ++ show col
 
 data Type = TInt | TFloat | TStr | TBool | TArray Type | TUnit
   deriving (Show, Eq)
 
-data Op = Add | Sub | Mul | Div | Eq | Le | Ge | Lt | Gt | And | Or
+data Op = Add | Sub | Mul | Div | Mod | Eq | Le | Ge | Lt | Gt | And | Or
   deriving (Show, Eq)
 
 data Expr
@@ -33,6 +38,8 @@ data Stmt
   | SBreak
   | SContinue
   | SFun String [(Type, String)] Type [Stmt]
+  | SImportMod String
+  | SImportFile FilePath
   -- O parser embrulha cada comando com a posição dele; quem monta a AST à mão
   -- pode omitir.
   | SAt Pos Stmt

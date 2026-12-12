@@ -34,7 +34,7 @@ rword w = (lexeme . try) (string w *> notFollowedBy identChar)
 reservedKeywords :: [String]
 reservedKeywords =
   [ "se", "então", "sinão", "cabousse", "enquanto", "faça", "pracada", "em"
-  , "poparrar", "segue", "função", "devolve", "e", "ou", "nam"
+  , "poparrar", "segue", "função", "devolve", "traz", "e", "ou", "nam"
   , "Certo", "Errado", "Numero", "Quebrado", "Prosa", "Certeza"
   , "Ruma", "de", "Nadica"
   ]

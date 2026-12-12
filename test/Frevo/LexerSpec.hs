@@ -24,7 +24,7 @@ spec = do
 
   it "aceita nome que começa por palavra reservada" $
     mapM_ (\w -> ident w `shouldBe` Right (unpack w))
-      ["sementes", "segue_", "eu", "outro", "empresa", "Numeros", "enquantoIsso"]
+      ["sementes", "segue_", "eu", "outro", "empresa", "Numeros", "enquantoIsso", "trazendo", "traz_1"]
 
   it "rejeita toda palavra reservada como nome" $
     mapM_ (\w -> ident (pack w) `shouldSatisfy` isLeft) reservedKeywords
@@ -33,7 +33,7 @@ spec = do
     ident "2pac" `shouldSatisfy` isLeft
 
   it "descarta espaço, quebra de linha e comentário" $
-    parseProgram "t" "# começo\n\n   # outro\nsegue # fim\n" `shouldBe` Right [SAt (4, 1) SContinue]
+    parseProgram "t" "# começo\n\n   # outro\nsegue # fim\n" `shouldBe` Right [SAt (Pos "t" 4 1) SContinue]
 
   it "lê os literais de cada tipo básico" $ do
     expr "42" `shouldBe` Right (EInt 42)

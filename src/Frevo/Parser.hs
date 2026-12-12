@@ -36,8 +36,11 @@ pFloat = do
 exponentDigits :: Text -> Int
 exponentDigits = T.length . T.filter isDigit . T.dropWhile (`notElem` ['e', 'E'])
 
+pStringLit :: Parser String
+pStringLit = lexeme (char '"' *> manyTill L.charLiteral (char '"'))
+
 pString :: Parser Expr
-pString = EStr <$> lexeme (char '"' *> manyTill L.charLiteral (char '"'))
+pString = EStr <$> pStringLit
 
 pBool :: Parser Expr
 pBool = EBool True <$ rword "Certo" <|> EBool False <$ rword "Errado"
@@ -68,7 +71,7 @@ pExpr = makeExprParser pTerm operatorTable <?> "expressão"
 operatorTable :: [[Operator Parser Expr]]
 operatorTable =
   [ [ Prefix (ENeg <$ symbol "-") ]
-  , [ binary Mul "*", binary Div "/" ]
+  , [ binary Mul "*", binary Div "/", binary Mod "%" ]
   , [ binary Add "+", binary Sub "-" ]
     -- "<=" e ">=" vêm antes de "<" e ">", senão o símbolo curto casa primeiro.
   , [ comparison Eq "==", comparison Le "<=", comparison Ge ">="
@@ -94,7 +97,7 @@ pType = choice
 located :: Parser Stmt -> Parser Stmt
 located p = do
   pos <- getSourcePos
-  SAt (unPos (sourceLine pos), unPos (sourceColumn pos)) <$> p
+  SAt (Pos (sourceName pos) (unPos (sourceLine pos)) (unPos (sourceColumn pos))) <$> p
 
 pStmt :: Parser Stmt
 pStmt = located $ choice
@@ -146,6 +149,11 @@ pAssignOrCall = do
   name <- pIdentifier
   SAssign name <$> (symbol "=" *> pExpr) <|> SCall name <$> pArgs
 
+pImport :: Parser Stmt
+pImport = do
+  rword "traz"
+  SImportMod <$> pIdentifier <|> SImportFile <$> pStringLit
+
 pFun :: Parser Stmt
 pFun = do
   rword "função"
@@ -158,4 +166,4 @@ pFun = do
   return (SFun name params ret body)
 
 parseProgram :: FilePath -> Text -> Either (ParseErrorBundle Text Void) [Stmt]
-parseProgram = runParser (sc *> many (located pFun <|> pStmt) <* eof)
+parseProgram = runParser (sc *> many (located (pImport <|> pFun) <|> pStmt) <* eof)

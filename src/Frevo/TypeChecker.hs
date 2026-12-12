@@ -1,11 +1,12 @@
 module Frevo.TypeChecker (typecheckProgram, typeErrorMessage) where
 
 import Frevo.AST
-import Frevo.Statement (checkBlock)
+import Frevo.Statement (checkBlockTyped)
 import Frevo.TypeEnv
+import Frevo.TypedAST (TStmt)
 
-typecheckProgram :: [Stmt] -> Either TypeError ()
-typecheckProgram prog = runTC (checkBlock prog) stdlibEnv
+typecheckProgram :: [Stmt] -> Either TypeError [TStmt]
+typecheckProgram prog = runTC (checkBlockTyped prog) stdlibEnv
 
 typeName :: Type -> String
 typeName TInt = "Numero"
@@ -20,6 +21,7 @@ opName Add = "+"
 opName Sub = "-"
 opName Mul = "*"
 opName Div = "/"
+opName Mod = "%"
 opName Eq = "=="
 opName Le = "<="
 opName Ge = ">="
@@ -33,8 +35,8 @@ argCount 1 = "1 argumento"
 argCount n = show n ++ " argumentos"
 
 typeErrorMessage :: TypeError -> String
-typeErrorMessage (TypeAt (line, col) err) =
-  "linha " ++ show line ++ ", coluna " ++ show col ++ ": " ++ typeErrorMessage err
+typeErrorMessage (TypeAt pos err) =
+  formatPos pos ++ ": " ++ typeErrorMessage err
 typeErrorMessage (TypeMismatch expected found) =
   "era pra ser " ++ typeName expected ++ ", mas veio " ++ typeName found
 typeErrorMessage (InvalidOp op t1 t2) =
@@ -76,3 +78,17 @@ typeErrorMessage (ArgMismatch fun index expected found) =
     ++ ", mas veio " ++ typeName found
 typeErrorMessage VoidReturn =
   "função Nadica não usa devolve: ela termina no cabousse"
+typeErrorMessage (UnknownModule name) =
+  "não existe o módulo " ++ name ++ " na biblioteca padrão"
+typeErrorMessage (UnresolvedImport path) =
+  "o arquivo " ++ path ++ " precisa ser carregado antes da checagem de tipos"
+typeErrorMessage (ExpectedFunArg fun index) =
+  "o " ++ show index ++ "º argumento de " ++ fun ++ " precisa ser o nome de uma função"
+typeErrorMessage (UnsupportedHigherOrderFun name) =
+  "não dá pra passar " ++ name ++ " como função para aplica ou enxuga"
+typeErrorMessage (FunArgArityMismatch outer fun expected found) =
+  "em " ++ outer ++ ", a função " ++ fun ++ " precisa receber " ++ argCount expected
+    ++ ", mas recebe " ++ show found
+typeErrorMessage (InvalidFoldFun fun accType ret) =
+  "em enxuga, " ++ fun ++ " recebe acumulador " ++ typeName accType
+    ++ ", mas devolve " ++ typeName ret
