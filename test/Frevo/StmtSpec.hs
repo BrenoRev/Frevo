@@ -10,8 +10,17 @@ import Frevo.Parser
 import Test.Hspec
 import Text.Megaparsec (ParseErrorBundle)
 
+-- Compara só a estrutura; as posições têm teste próprio.
 prog :: Text -> Either (ParseErrorBundle Text Void) [Stmt]
-prog = parseProgram "t"
+prog = fmap (map withoutPos) . parseProgram "t"
+
+withoutPos :: Stmt -> Stmt
+withoutPos (SAt _ stmt) = withoutPos stmt
+withoutPos (SIf cond thenBody elseBody) = SIf cond (map withoutPos thenBody) (map withoutPos <$> elseBody)
+withoutPos (SWhile cond body) = SWhile cond (map withoutPos body)
+withoutPos (SFor var iterable body) = SFor var iterable (map withoutPos body)
+withoutPos (SFun name params ret body) = SFun name params ret (map withoutPos body)
+withoutPos stmt = stmt
 
 x :: Expr
 x = EVar "x"
@@ -64,6 +73,22 @@ spec = do
     prog "função oi() -> Nadica espia(\"oi\") cabousse"
       `shouldBe` Right [SFun "oi" [] TUnit [SCall "espia" [EStr "oi"]]]
 
+  it "lê traz de módulo da biblioteca padrão e de arquivo" $ do
+    prog "traz Matematica" `shouldBe` Right [SImportMod "Matematica"]
+    prog "traz \"utilidades.frevo\"" `shouldBe` Right [SImportFile "utilidades.frevo"]
+    prog "traz Matematica traz \"a.frevo\" espia(1)"
+      `shouldBe` Right [SImportMod "Matematica", SImportFile "a.frevo", SCall "espia" [EInt 1]]
+
+  it "rejeita traz sem alvo ou com alvo inválido" $ do
+    prog "traz" `shouldSatisfy` isLeft
+    prog "traz 123" `shouldSatisfy` isLeft
+    prog "traz Prosa" `shouldSatisfy` isLeft
+
+  it "rejeita traz dentro de bloco ou função" $ do
+    prog "se x então traz Matematica cabousse" `shouldSatisfy` isLeft
+    prog "enquanto x faça traz \"a.frevo\" cabousse" `shouldSatisfy` isLeft
+    prog "função f() -> Nadica traz Matematica cabousse" `shouldSatisfy` isLeft
+
   it "rejeita declaração sem valor" $
     prog "Numero x" `shouldSatisfy` isLeft
 
@@ -103,9 +128,20 @@ spec = do
     prog "sinão x = 1 cabousse" `shouldSatisfy` isLeft
     prog "cabousse" `shouldSatisfy` isLeft
 
+  it "guarda arquivo, linha e coluna de cada comando, inclusive dentro de bloco" $
+    parseProgram "t" "traz Matematica\nfunção f() -> Nadica\r\n  segue\r\ncabousse\nProsa ação = \"x\" espia(ação)"
+      `shouldBe` Right
+        [ SAt (Pos "t" 1 1) (SImportMod "Matematica")
+        , SAt (Pos "t" 2 1) (SFun "f" [] TUnit [SAt (Pos "t" 3 3) SContinue])
+        , SAt (Pos "t" 5 1) (SDecl TStr "ação" (EStr "x"))
+        , SAt (Pos "t" 5 18) (SCall "espia" [EVar "ação"])
+        ]
+
   it "aceita os programas de exemplo" $
     mapM_ (\f -> T.readFile f >>= \src -> parseProgram f src `shouldSatisfy` isRight)
       [ "examples/01_bom_dia.frevo"
       , "examples/02_passos.frevo"
       , "examples/03_feira.frevo"
+      , "examples/04_oficina.frevo"
+      , "examples/lib/calculos.frevo"
       ]

@@ -1,0 +1,15 @@
+# Funções de apoio usadas em 04_oficina.frevo
+
+traz Matematica
+
+função dobro(Numero x) -> Numero
+    devolve x * 2
+cabousse
+
+função soma(Numero acc, Numero x) -> Numero
+    devolve acc + x
+cabousse
+
+função hipotenusa(Quebrado a, Quebrado b) -> Quebrado
+    devolve raiz(potencia(a, 2.0) + potencia(b, 2.0))
+cabousse

@@ -1,0 +1,31 @@
+# Demonstra traz, módulos da stdlib, operações de Ruma, aplica e enxuga
+
+traz "lib/calculos.frevo"
+traz Matematica
+traz Texto
+
+Ruma de Numero base = [1, 2, 3]
+Ruma de Numero aumentada = bota(base, 4)
+Ruma de Numero reduzida = tira(aumentada)
+
+espia(pega(aumentada, 3))
+espia(reduzida)
+
+Ruma de Numero dobrados = aplica(aumentada, dobro)
+Numero total = enxuga(dobrados, 0, soma)
+espia(dobrados)
+espia(total)
+espia(17 % 5)
+
+espia(hipotenusa(3.0, 4.0))
+espia(arredonda(3.6))
+espia(chao(3.9))
+espia(teto(3.1))
+espia(absoluto(-7.5))
+
+Ruma de Prosa palavras = parte("recife,olinda,caruaru", ",")
+Ruma de Prosa gritadas = aplica(palavras, maiuscula)
+espia(gritadas)
+espia(minuscula("FREVO"))
+espia(troca("bom dia, recife", "recife", "olinda"))
+espia(temTexto("frevo pernambucano", "frevo"))

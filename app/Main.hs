@@ -1,28 +1,63 @@
 module Main where
 
-import qualified Data.Text as T
-import qualified Data.Text.IO.Utf8 as T
-import Frevo.Parser (parseProgram)
+import Frevo.AST (Stmt)
+import Frevo.Interpreter (Console (..), runProgram, runtimeErrorMessage)
+import Frevo.Loader (LoadError, loadErrorDetail, loadErrorTitle, loadProgram, parseFile)
+import Frevo.TypeChecker (typeErrorMessage, typecheckProgram)
+import Frevo.TypedAST (TStmt)
 import System.Environment (getArgs)
 import System.Exit (exitFailure)
-import System.IO (hPutStr, hPutStrLn, hSetEncoding, stderr, stdout, utf8)
-import Text.Megaparsec (errorBundlePretty)
+import System.IO
 
 main :: IO ()
 main = do
-  hSetEncoding stdout utf8
-  hSetEncoding stderr utf8
+  mapM_ (`hSetEncoding` utf8) [stdin, stdout, stderr]
+  hSetNewlineMode stdin universalNewlineMode
   args <- getArgs
   case args of
-    [path] -> do
-      -- O Bloco de Notas do Windows grava um BOM no começo do arquivo.
-      source <- T.dropWhile (== '\xFEFF') <$> T.readFile path
-      case parseProgram path source of
-        Right ast -> mapM_ print ast
-        Left err -> do
-          hPutStrLn stderr "Oxe, num entendi essa parte:"
-          hPutStr stderr (errorBundlePretty err)
-          exitFailure
-    _ -> do
-      hPutStrLn stderr "Uso: Frevo <arquivo.frevo>"
-      exitFailure
+    ["--ast", path] -> runLoader (parseFile path) >>= mapM_ print
+    ["--typed-ast", path] -> runLoader (loadProgram path) >>= typecheckOrFail >>= mapM_ print
+    [path] -> runLoader (loadProgram path) >>= checkAndRun
+    _ -> failWith "Uso: Frevo [--ast | --typed-ast] <arquivo.frevo>" ""
+
+runLoader :: IO (Either LoadError [Stmt]) -> IO [Stmt]
+runLoader action = do
+  result <- action
+  case result of
+    Right prog -> return prog
+    Left err -> failWith (loadErrorTitle err) (loadErrorDetail err)
+
+typecheckOrFail :: [Stmt] -> IO [TStmt]
+typecheckOrFail prog = case typecheckProgram prog of
+  Left err -> failWith "Vixe, os tipos num batem:" (typeErrorMessage err ++ "\n")
+  Right typed -> return typed
+
+-- A checagem vem antes de qualquer execução: programa mal tipado não roda
+-- nem a primeira linha.
+checkAndRun :: [Stmt] -> IO ()
+checkAndRun prog = do
+  typed <- typecheckOrFail prog
+  result <- runProgram terminal typed
+  case result of
+    Right () -> return ()
+    Left err -> failWith "Eita, deu ruim rodando o programa:" (runtimeErrorMessage err ++ "\n")
+
+terminal :: Console
+terminal = Console { writeOut = writeFlushed, readIn = readLineOrEnd }
+
+-- Sem o flush, o texto de pergunta só apareceria depois da resposta.
+writeFlushed :: String -> IO ()
+writeFlushed text = do
+  putStr text
+  hFlush stdout
+
+readLineOrEnd :: IO (Maybe String)
+readLineOrEnd = do
+  end <- isEOF
+  if end then return Nothing else Just <$> getLine
+
+failWith :: String -> String -> IO a
+failWith title detail = do
+  hPutStrLn stderr title
+  hPutStr stderr detail
+  exitFailure

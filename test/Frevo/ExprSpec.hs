@@ -20,15 +20,25 @@ c = EVar "c"
 
 spec :: Spec
 spec = do
-  it "multiplicação tem precedência sobre soma" $
+  it "aceita expoente de até três dígitos" $ do
+    expr "1e308" `shouldBe` Right (EFloat 1e308)
+    expr "2.5E-300" `shouldBe` Right (EFloat 2.5e-300)
+
+  it "inteiro maior que 64 bits não dá a volta" $
+    expr "99999999999999999999" `shouldBe` Right (EInt 99999999999999999999)
+
+  it "multiplicação e resto têm precedência sobre soma" $ do
     expr "1 + 2 * 3" `shouldBe` Right (EBinOp Add (EInt 1) (EBinOp Mul (EInt 2) (EInt 3)))
+    expr "1 + 10 % 3" `shouldBe` Right (EBinOp Add (EInt 1) (EBinOp Mod (EInt 10) (EInt 3)))
 
   it "parênteses mudam a precedência" $
     expr "(1 + 2) * 3" `shouldBe` Right (EBinOp Mul (EBinOp Add (EInt 1) (EInt 2)) (EInt 3))
 
-  it "subtração e divisão associam à esquerda" $ do
+  it "subtração, divisão e resto associam à esquerda" $ do
     expr "a - b - c" `shouldBe` Right (EBinOp Sub (EBinOp Sub a b) c)
     expr "a / b / c" `shouldBe` Right (EBinOp Div (EBinOp Div a b) c)
+    expr "a % b % c" `shouldBe` Right (EBinOp Mod (EBinOp Mod a b) c)
+    expr "a * b % c" `shouldBe` Right (EBinOp Mod (EBinOp Mul a b) c)
 
   it "comparação fica abaixo da aritmética" $
     expr "a + 1 <= b" `shouldBe` Right (EBinOp Le (EBinOp Add a (EInt 1)) b)
@@ -68,6 +78,8 @@ spec = do
   it "rejeita operador sem operando" $ do
     expr "1 +" `shouldSatisfy` isLeft
     expr "* 2" `shouldSatisfy` isLeft
+    expr "1 %" `shouldSatisfy` isLeft
+    expr "% 2" `shouldSatisfy` isLeft
 
   it "rejeita parêntese, colchete e argumento incompletos" $ do
     expr "(1 + 2" `shouldSatisfy` isLeft
