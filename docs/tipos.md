@@ -38,10 +38,10 @@ que é `stdlibEnv`. As funções polimórficas ou de alta ordem do prelude — `
 
 | Julgamento | Lê-se | Função |
 |---|---|---|
-| `Γ ⊢ e : τ` | e sintetiza o tipo τ | `infer` |
-| `Γ ⊢ e ⇐ τ` | e é verificada contra τ, que já é conhecido | `check` |
-| `Γ ⊢ s ⊣ Γ'` | o comando s está bem tipado e deixa Γ' para os comandos seguintes | uma cláusula de `checkBlock` |
-| `Γ ⊢ s̄ ok` | a sequência de comandos está bem tipada | `checkBlock` |
+| `Γ ⊢ e : τ` | e sintetiza o tipo τ | `inferTyped` (e `infer`) |
+| `Γ ⊢ e ⇐ τ` | e é verificada contra τ, que já é conhecido | `checkTyped` |
+| `Γ ⊢ s ⊣ Γ'` | o comando s está bem tipado e deixa Γ' para os comandos seguintes | uma cláusula de `checkStmt` |
+| `Γ ⊢ s̄ ok` | a sequência de comandos está bem tipada | `checkBlockTyped` |
 
 **Algoritmo.** Não há inferência: toda variável, parâmetro e retorno é anotado. A checagem é dirigida pela sintaxe, de baixo para cima e numa passada só, sem unificação. O único ponto em que o tipo desce de fora para dentro é a lista vazia `[]`, que sozinha não diz o tipo dos elementos. Para ela existe o modo de verificação `⇐`, uma forma mínima de checagem bidirecional. A alternativa seria um tipo especial "lista de qualquer coisa" ou inferência de Hindley-Milner. As duas foram descartadas: custam mais código e mais teoria do que a única construção que precisa delas justifica.
 
@@ -134,7 +134,7 @@ Em T-Bota-V, verificar `e₁ ⇐ Ruma de τ` garante que `bota([[]], 1)` seja re
 
 A aridade é conferida antes dos tipos dos argumentos (`ArityMismatch`). Um argumento de tipo errado dá `ArgMismatch`, que diz a posição do argumento ("o 2º argumento de f era pra ser Prosa, mas veio Numero"). A comparação é feita com o tipo do próprio argumento, sem capturar erro, então um erro dentro de uma chamada interna, como em `f(g("x"))`, continua sendo atribuído a `g`. Chamar uma função que ainda não foi definida é erro (`UndefinedFun`); ver S-Fun.
 
-**Verificação** (`check`):
+**Verificação** (`checkTyped`):
 
 ```
              vazia(eᵢ) e Γ ⊢ eᵢ ⇐ τ  para todo i                             Γ ⊢ e : τ    não vazia(e)
@@ -203,7 +203,7 @@ Com λ = ⊥, os erros são `BreakOutsideLoop` e `ContinueOutsideLoop`; com ρ =
 - **O corpo começa com V contendo só os parâmetros,** sem as variáveis do nível de topo. Os motivos estão na seção de soundness.
 - **λ volta a ⊥ no corpo:** um `poparrar` ali nunca sai por um laço de fora.
 - **`traz m` é idempotente** para o mesmo módulo (S-Traz-R), rejeita módulo desconhecido (`UnknownModule`) e rejeita colisão com função já existente (`DuplicateFun`).
-- **`traz "arquivo.frevo"`** é resolvido antes da checagem por `Loader.hs`, que substitui o comando pelas definições de função e `traz` do arquivo importado (com detecção de ciclos e deduplicação em diamante). Se um `SImportFile` não resolvido chegar ao type checker, o erro é `UnresolvedImport`.
+- **`traz "arquivo.frevo"`** é resolvido antes da checagem por `Loader.hs`, que substitui o comando pelas definições de função e `traz` de módulo do arquivo importado (com detecção de ciclos e deduplicação em diamante). Como o programa inteiro é checado em um único Γ, um `traz` de módulo vindo de arquivo importado passa a valer para o programa todo a partir daquele ponto — liberando essas funções também no arquivo principal e rejeitando (`DuplicateFun`) colisão com funções já definidas. Se um `SImportFile` não resolvido chegar ao type checker, o erro é `UnresolvedImport`.
 - **Erros:** `DuplicateFun` (nome repetido ou nome da stdlib), `DuplicateParam`, `MissingReturn`, `UnknownModule` e `UnresolvedImport`.
 
 `devolve(s̄)` (a função `alwaysReturns`) é uma aproximação conservadora de "todo caminho termina em `devolve`":
@@ -238,7 +238,7 @@ O interpretador executa diretamente sobre `[TStmt]`, e a CLI expõe `--typed-ast
 
 ## Posição nos erros
 
-O parser embrulha cada comando em `SAt (linha, coluna)`. Ao checar um `SAt`, `atPos` anexa a posição a qualquer erro que ainda não tenha uma. O erro de uma expressão aponta o começo do comando que a contém. O erro de um comando dentro de um bloco aponta esse comando, não o bloco, porque a posição mais interna é anexada primeiro. A coluna conta TAB como 8, igual ao erro de sintaxe do Megaparsec. As mensagens em português ficam em `typeErrorMessage` (`TypeChecker.hs`).
+O parser embrulha cada comando em `SAt (Pos arquivo linha coluna)`. Ao checar um `SAt`, `atPos` anexa a posição a qualquer erro que ainda não tenha uma. O erro de uma expressão aponta o começo do comando que a contém, preservando o nome do arquivo de origem mesmo quando o comando veio de um arquivo importado por `traz`. O erro de um comando dentro de um bloco aponta esse comando, não o bloco, porque a posição mais interna é anexada primeiro. A coluna conta TAB como 8, igual ao erro de sintaxe do Megaparsec. As mensagens em português ficam em `typeErrorMessage` (`TypeChecker.hs`).
 
 ## Soundness
 
@@ -264,6 +264,6 @@ O parser embrulha cada comando em `SAt (linha, coluna)`. Ao checar um `SAt`, `at
 - **Divisão por zero.** O tipo não diz se o divisor é zero. É um erro de execução previsto (`DivByZero`), não um `Stuck`.
 - **`pergunta` sem entrada.** Depende do mundo externo; é erro de execução (`NoInput`).
 - **`tira` em ruma vazia e `pega` fora dos limites.** O tipo `Ruma de τ` não carrega o tamanho da lista; esses casos são erros de execução previstos (`EmptyListPop` e `IndexOutOfBounds`).
-- **Erros de domínio em `Matematica` e `Texto`.** `raiz` de número negativo, `potencia` indefinida (como `0.0` elevado a negativo ou `(-2.0) ** 0.5`), conversão de `NaN`/`Infinity` em `arredonda`/`chao`/`teto`, e `parte` com separador vazio `""` geram `DomainError`.
+- **Erros de domínio em `Matematica` e `Texto`.** `raiz` de número negativo, `potencia` indefinida ou fora da faixa (como `0.0` elevado a negativo, `(-2.0) ** 0.5` ou `potencia(10.0, 400.0)`), conversão de `NaN`/`Infinity` em `arredonda`/`chao`/`teto`, e `parte` com separador vazio `""` geram `DomainError`.
 - **`Quebrado` fora da faixa do Double.** `1.0e300 * 1.0e300` vira infinito, e infinito menos infinito vira NaN. Continua sendo `Quebrado` e não trava; é a semântica do IEEE 754. O literal que já nasce infinito (`1e400`) é rejeitado pelo parser, assim como expoente com mais de três dígitos.
 - **Terminação.** Um `enquanto Certo` sem `poparrar` roda para sempre. Tipagem estática simples não garante terminação.

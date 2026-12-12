@@ -134,7 +134,7 @@ O corpo roda numa pilha que tem **só os parâmetros**, a mesma escolha do siste
 
 **Módulos `Matematica` e `Texto`.** Quando `m ∈ M` e `f` pertence ao módulo `m`, a chamada `f(v̄)` executa a operação correspondente em `callStdlib`:
 
-- **`Matematica`:** `raiz(r)` (erro de domínio se `r < 0` ou `NaN`), `potencia(a, b)` (erro de domínio se `a = 0` com `b < 0` ou resultado `NaN`), `arredonda(r)` / `chao(r)` / `teto(r)` (erro de domínio se `NaN` ou infinito), `absoluto(r)`.
+- **`Matematica`:** `raiz(r)` (erro de domínio se `r < 0` ou `NaN`), `potencia(a, b)` (erro de domínio se `a = 0` com `b < 0` ou resultado `NaN`/infinito), `arredonda(r)` / `chao(r)` / `teto(r)` (erro de domínio se `NaN` ou infinito), `absoluto(r)`.
 - **`Texto`:** `maiuscula(s)`, `minuscula(s)`, `parte(s, sep)` (erro de domínio se `sep = ""`), `troca(s, a, b)`, `temTexto(s, sub)`.
 
 Na resolução de chamada (`call`), `F` (funções do usuário) é consultado antes dos módulos de `M`, de modo que uma função do programa chamada `raiz` roda normalmente quando `Matematica` não foi trazido.
@@ -217,9 +217,9 @@ Com `poparrar` ou `devolve v` no corpo, valem regras análogas a X-EnqP e X-EnqD
                                          ⟨s s̄, σ⟩ ⇓ ⟨o, σ₂⟩                                 ⟨s s̄, σ⟩ ⇓ ⟨o, σ₁⟩
 ```
 
-**Programa:** o nível de topo roda em `⟨s̄, ∅, F = ∅, M = ∅, ι, ο = ε⟩`. Antes da checagem e da execução, `Loader.hs` resolve todos os `traz "arquivo.frevo"` substituindo-os pelas definições de função e `traz` de módulos dos arquivos importados. A saída do programa é o ο final; um erro encerra a execução e mantém o que já foi escrito.
+**Programa:** o nível de topo roda em `⟨s̄, ∅, F = ∅, M = ∅, ι, ο = ε⟩`. Antes da checagem e da execução, `Loader.hs` resolve todos os `traz "arquivo.frevo"` substituindo-os pelas definições de função e `traz` de módulos dos arquivos importados, de modo que os módulos trazidos por um arquivo importado entram em `M` no ponto do `traz` e valem para o restante do programa. A saída do programa é o ο final; um erro encerra a execução e mantém o que já foi escrito.
 
-**Posição.** O comando `SAt (linha, coluna)` não muda a semântica: `⟨SAt p s, σ⟩` se avalia como `⟨s, σ⟩`, e só um erro saindo de s ganha a posição p, se ainda não tiver uma (`atPos`).
+**Posição.** O comando `TSAt (Pos arquivo linha coluna)` não muda a semântica: `⟨TSAt p s, σ⟩` se avalia como `⟨s, σ⟩`, e só um erro saindo de s ganha a posição p (incluindo o arquivo de origem), se ainda não tiver uma (`atPos`).
 
 ## Separação entre execução e tipos
 
@@ -234,19 +234,19 @@ Tudo em `src/Frevo/Interpreter.hs`, salvo indicação.
 | Regra | Onde |
 |---|---|
 | E-Lit, E-Var, E-Ruma, E-Neg, E-Nam | cláusulas de `eval`; E-Var usa `lookupVar` |
-| E-E-Curto, E-E, E-Ou-Curto, E-Ou | `eval (EBinOp And …)` e `eval (EBinOp Or …)` |
-| E-Arit, E-Comp | `eval (EBinOp op …)` → `binOp` (`mod` para `%`) → `numOp` (`div` para `Numero`, `/` para `Quebrado`) |
+| E-E-Curto, E-E, E-Ou-Curto, E-Ou | `eval (TEBinOp _ And …)` e `eval (TEBinOp _ Or …)` |
+| E-Arit, E-Comp | `eval (TEBinOp _ op …)` → `binOp` (`mod` para `%`) → `numOp` (`div` para `Numero`, `/` para `Quebrado`) |
 | E-Div0 | `binOp Div (VInt _) (VInt 0)`, `binOp Div (VFloat _) (VFloat 0)` e `binOp Mod (VInt _) (VInt 0)` |
 | E-Cham, E-ChamN | `eval (TECall …)` → `call` → `callUser` |
 | E-Espia, E-Pergunta, E-PerguntaFim, E-Encanga, E-Tamanho | cláusulas de `call` com o nome da função; texto(v) é `render` |
 | E-Bota, E-Tira, E-TiraVazia, E-Pega, E-PegaFora | cláusulas de `call` com `dropLast` e `indexAt` |
 | E-Aplica, E-Enxuga | `eval (TEAplica …)` e `eval (TEEnxuga …)` (`mapM` e `foldM` sobre `call`) |
 | Módulos `Matematica` e `Texto` | `call` → `callStdlib` (verificando `loadedModules`) |
-| X-Decl, X-Atrib | `exec (SDecl …)` com `declare`; `exec (SAssign …)` com `assign` |
+| X-Decl, X-Atrib | `exec (TSDecl …)` com `declare`; `exec (TSAssign …)` com `assign` |
 | X-Cham, X-Fun, X-Traz, X-Pop, X-Seg, X-Dev | cláusulas de `exec` |
-| X-SeV, X-SeF | `exec (SIf …)` com `inScope` |
-| X-EnqF, X-EnqV, X-EnqP, X-EnqD | `exec (SWhile …)` e `loopStep` |
-| X-Pra, P-Fim, P-Volta | `exec (SFor …)`, `forEach` e `loopStep` |
+| X-SeV, X-SeF | `exec (TSIf …)` com `inScope` |
+| X-EnqF, X-EnqV, X-EnqP, X-EnqD | `exec (TSWhile …)` e `loopStep` |
+| X-Pra, P-Fim, P-Volta | `exec (TSFor …)`, `forEach` e `loopStep` |
 | X-Vazio, X-Seq, X-Desvio | `execStmts` |
 | Resolução de `traz "arquivo.frevo"` | `loadProgram` / `resolveImportsWith` em `src/Frevo/Loader.hs` |
 | Propagação de erro | mônada `ExceptT RuntimeError`; posição em `atPos` |

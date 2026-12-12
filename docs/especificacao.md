@@ -63,7 +63,7 @@ As regras formais estão em [tipos.md](tipos.md) e [semantica.md](semantica.md).
 | Função | Vale da definição para baixo (e dentro dela mesma, para recursão). O corpo enxerga só os parâmetros. Se não é `Nadica`, todo caminho termina em `devolve`; se é `Nadica`, não usa `devolve` e termina no `cabousse`. |
 | `pracada` | A ruma é lida uma vez, antes da primeira volta. |
 | `Ruma` | Listas são imutáveis: `bota` e `tira` devolvem uma nova `Ruma` sem alterar a original. |
-| `traz` | Só no nível de topo. Para módulos da stdlib (`Matematica`, `Texto`), repetir `traz` do mesmo módulo é permitido. Para arquivos `.frevo`, o caminho é relativo ao arquivo atual, traz apenas funções (e seus `traz`) sem executar comandos soltos do topo, evita duplicação em importação em diamante e rejeita ciclos. |
+| `traz` | Só no nível de topo. Para módulos da stdlib (`Matematica`, `Texto`), repetir `traz` do mesmo módulo é permitido e o módulo vale para o programa inteiro dali em diante. Para arquivos `.frevo`, o caminho é relativo ao arquivo atual, incorpora no ponto do `traz` as funções e os `traz` de módulo daquele arquivo no espaço global (sem executar comandos soltos do topo), evita duplicação em importação em diamante e rejeita ciclos. |
 
 ## Núcleo e biblioteca padrão
 
@@ -87,14 +87,14 @@ Entra no núcleo o que precisa de sintaxe própria ou muda o fluxo de execução
 
 ### Módulos importáveis com `traz`
 
-Módulos opcionais só ficam disponíveis depois do `traz`; quem não traz um módulo pode usar aqueles nomes livremente em funções próprias.
+Módulos opcionais só ficam disponíveis depois do `traz`, e esse efeito vale para o programa inteiro — inclusive quando o `traz` vem dentro de um arquivo `.frevo` importado. Quando nenhum arquivo do programa traz um módulo, aqueles nomes ficam livres para funções próprias.
 
 **`traz Matematica`**
 
 | Função | Assinatura | O que faz |
 |---|---|---|
 | `raiz(q)` | `(Quebrado) -> Quebrado` | Raiz quadrada; erro de execução se `q < 0`. |
-| `potencia(a, b)` | `(Quebrado, Quebrado) -> Quebrado` | `a` elevado a `b`; erro de execução se indefinido (ex.: `0` elevado a negativo, base negativa com expoente fracionário). |
+| `potencia(a, b)` | `(Quebrado, Quebrado) -> Quebrado` | `a` elevado a `b`; erro de execução se indefinido ou fora da faixa (ex.: `0` elevado a negativo, base negativa com expoente fracionário ou resultado infinito). |
 | `arredonda(q)` | `(Quebrado) -> Numero` | Arredonda para o inteiro mais próximo (empate para o par, como `round` do Python). |
 | `chao(q)` | `(Quebrado) -> Numero` | Maior inteiro menor ou igual a `q`. |
 | `teto(q)` | `(Quebrado) -> Numero` | Menor inteiro maior ou igual a `q`. |

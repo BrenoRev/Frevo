@@ -43,13 +43,13 @@ cabal test                                              # roda a suíte de teste
 scripts/verificar.sh                                    # tudo o que o CI roda: build, testes, exemplos e lint
 ```
 
-O programa passa por quatro etapas, nesta ordem: parser, resolução de arquivos importados (`traz "..."`), checagem de tipos e execução. Um erro em qualquer uma delas mostra linha e coluna (TAB conta como 8 colunas) e sai com código 1, e nada do programa roda se o carregamento, a sintaxe ou os tipos estiverem errados. Arquivo que não existe, que não está em UTF-8 ou que forma importação circular também sai com código 1, com uma mensagem própria.
+O programa passa por quatro etapas, nesta ordem: parser, resolução de arquivos importados (`traz "..."`), checagem de tipos e execução. Um erro em qualquer uma delas mostra arquivo, linha e coluna (TAB conta como 8 colunas) e sai com código 1, e nada do programa roda se o carregamento, a sintaxe ou os tipos estiverem errados. Arquivo que não existe, que não está em UTF-8 ou que forma importação circular também sai com código 1, com uma mensagem própria.
 
 | Etapa | Cabeçalho do erro | Exemplo |
 |---|---|---|
 | Sintaxe | `Oxe, num entendi essa parte:` | `cabousse` faltando |
-| Tipos | `Vixe, os tipos num batem:` | `linha 2, coluna 1: era pra ser Numero, mas veio Prosa` |
-| Execução | `Eita, deu ruim rodando o programa:` | `linha 2, coluna 1: divisão por zero` |
+| Tipos | `Vixe, os tipos num batem:` | `main.frevo, linha 2, coluna 1: era pra ser Numero, mas veio Prosa` |
+| Execução | `Eita, deu ruim rodando o programa:` | `main.frevo, linha 2, coluna 1: divisão por zero` |
 
 ## Trabalhando com assistentes de IA
 
@@ -79,7 +79,7 @@ A gramática está em [docs/gramatica.ebnf](docs/gramatica.ebnf) e a especifica�
 | `espia` e `quantoTem` | Casos embutidos no type checker | Polimorfismo na linguagem: fora da primeira versão |
 | Corpo de função | Enxerga só os parâmetros; a função vale da definição em diante | Enxergar as globais: aceitaria programa que trava (ver `docs/tipos.md`) |
 | Todo caminho devolve | Análise conservadora (laço não conta) | Análise exata: exigiria decidir se o laço termina |
-| Posição dos erros | Em cada comando (`SAt`), anexada pelo parser | Posição em cada expressão: mexeria em todos os construtores da AST |
+| Posição dos erros | Em cada comando (`SAt`, com arquivo, linha e coluna), anexada pelo parser | Posição em cada expressão: mexeria em todos os construtores da AST |
 | Semântica | Big-step, com resultado `normal / poparrar / segue / devolve v` | Small-step: precisaria de contextos ou continuações; exceção do Haskell: esconde o fluxo |
 | Ambiente de execução | Pilha de escopos em `StateT`, separada de Γ | Um mapa só: a declaração dentro do bloco não sumiria no `cabousse` |
 | `Numero` | Inteiro sem limite (`Integer`), como o `int` do Python | `Int` de 64 bits: o literal e a conta davam a volta sem aviso |
