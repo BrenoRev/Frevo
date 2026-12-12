@@ -96,6 +96,8 @@ Gramática: [docs/gramatica.ebnf](docs/gramatica.ebnf). Decisões e cortes: [doc
 | [docs/procedimentos/](docs/procedimentos/) | Passo a passo para revisar um PR e para gerar o guia de estudo (PDF gerado, que não se commita) |
 | [.claude/](.claude/), [CLAUDE.md](CLAUDE.md) | Atalhos do Claude Code para os arquivos acima; não têm conteúdo próprio |
 | [.github/workflows/ci.yml](.github/workflows/ci.yml) | CI do PR: build com `-Werror`, testes, exemplos, hlint |
+| [runtime/frevo_runtime.py](runtime/frevo_runtime.py) | Runtime em Python para o código gerado: formatação (`_frevo_render`), `/` e `%` com erro de divisão por zero, prelude, módulos `Matematica`/`Texto`, rastreamento de posição e `FrevoRuntimeError` |
+| [runtime/test_frevo_runtime.py](runtime/test_frevo_runtime.py) | Suíte `unittest` do runtime Python: `espia`, aritmética, prelude, `Matematica`/`Texto`, erros com posição e simulação de `04_oficina` |
 
 ```sh
 scripts/verificar.sh                                    # build -Werror, testes, exemplos, hlint
