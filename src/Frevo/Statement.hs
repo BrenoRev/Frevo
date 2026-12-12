@@ -1,9 +1,8 @@
 module Frevo.Statement
-  ( checkBlock
-  , checkBlockTyped
+  ( checkBlockTyped
   ) where
 
-import Control.Monad (void, when)
+import Control.Monad (when)
 import Control.Monad.Except (throwError)
 import Control.Monad.Reader (asks)
 import Data.List (nub, (\\))
@@ -15,9 +14,6 @@ import Frevo.Infer (checkTyped, infer, inferTyped)
 import Frevo.Stdlib (lookupModule)
 import Frevo.TypeEnv
 import Frevo.TypedAST
-
-checkBlock :: [Stmt] -> TC ()
-checkBlock = void . checkBlockTyped
 
 checkBlockTyped :: [Stmt] -> TC [TStmt]
 checkBlockTyped [] = return []

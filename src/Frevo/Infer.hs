@@ -1,6 +1,6 @@
-module Frevo.Infer (infer, check, inferTyped, checkTyped) where
+module Frevo.Infer (infer, inferTyped, checkTyped) where
 
-import Control.Monad (void, when)
+import Control.Monad (when)
 import Control.Monad.Except (throwError)
 import Control.Monad.Reader (asks)
 import qualified Data.Map as M
@@ -10,9 +10,6 @@ import Frevo.TypedAST
 
 infer :: Expr -> TC Type
 infer expr = exprType <$> inferTyped expr
-
-check :: Expr -> Type -> TC ()
-check expr expected = void (checkTyped expr expected)
 
 -- Lista vazia não sintetiza o tipo dos elementos sozinha; é verificada
 -- quando o contexto já informa o Ruma de T esperado.

@@ -1,10 +1,11 @@
 {-# LANGUAGE OverloadedStrings #-}
 module Frevo.InferSpec (spec) where
 
+import Control.Monad (void)
 import qualified Data.Map as M
 import Data.Text (Text)
 import Frevo.AST
-import Frevo.Infer (check, infer)
+import Frevo.Infer (checkTyped, infer)
 import Frevo.Lexer (sc)
 import Frevo.Parser (pExpr)
 import Frevo.TypeEnv
@@ -39,7 +40,7 @@ inferExpr :: Expr -> Either TypeError Type
 inferExpr expr = runTC (infer expr) testEnv
 
 checkExpr :: Expr -> Type -> Either TypeError ()
-checkExpr expr expected = runTC (check expr expected) testEnv
+checkExpr expr expected = void (runTC (checkTyped expr expected) testEnv)
 
 checkSrc :: Text -> Maybe (Either TypeError Type)
 checkSrc src = case parse (sc *> pExpr <* eof) "t" src of
