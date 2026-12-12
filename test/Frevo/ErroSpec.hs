@@ -65,7 +65,7 @@ spec = do
 
   it "aceita expressão com 100 parênteses aninhados" $
     parseProgram "t" ("x = " <> T.replicate 100 "(" <> "1" <> T.replicate 100 ")")
-      `shouldBe` Right [SAt (1, 1) (SAssign "x" (EInt 1))]
+      `shouldBe` Right [SAt (Pos "t" 1 1) (SAssign "x" (EInt 1))]
 
   it "aceita 100 blocos aninhados" $
     fmap length (parseProgram "t" (T.replicate 100 "se Certo então " <> T.replicate 100 "cabousse "))

@@ -34,8 +34,8 @@ withoutPos stmt = stmt
 ok :: Maybe (Either TypeError ())
 ok = Just (Right ())
 
-rejectsAt :: Pos -> TypeError -> Maybe (Either TypeError ())
-rejectsAt pos err = Just (Left (TypeAt pos err))
+rejectsAt :: (Int, Int) -> TypeError -> Maybe (Either TypeError ())
+rejectsAt (line, col) err = Just (Left (TypeAt (Pos "t" line col) err))
 
 checkExample :: FilePath -> Expectation
 checkExample path = do
@@ -153,9 +153,11 @@ spec = do
       typecheck "função f() -> Numero\n  devolve \"a\"\ncabousse" `shouldBe` rejectsAt (2, 3) (TypeMismatch TInt TStr)
 
   describe "mensagens" $ do
-    it "começam pela linha e coluna" $
-      typeErrorMessage (TypeAt (3, 5) (UndefinedVar "x"))
+    it "começam pelo arquivo, linha e coluna" $ do
+      typeErrorMessage (TypeAt (Pos "" 3 5) (UndefinedVar "x"))
         `shouldBe` "linha 3, coluna 5: a variável x não foi declarada"
+      typeErrorMessage (TypeAt (Pos "lib/m.frevo" 4 5) (UndefinedVar "x"))
+        `shouldBe` "lib/m.frevo, linha 4, coluna 5: a variável x não foi declarada"
 
     it "usam o nome do tipo na Frevo" $
       typeErrorMessage (TypeMismatch (TArray TStr) TFloat)
@@ -212,7 +214,7 @@ spec = do
       typecheckTyped "Ruma de Ruma de Numero m = [[], [1], []]"
         `shouldBe` Just
           ( Right
-              [ TSAt (1, 1)
+              [ TSAt (Pos "t" 1 1)
                   ( TSDecl
                       (TArray (TArray TInt))
                       "m"

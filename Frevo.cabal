@@ -30,6 +30,7 @@ library
                       Frevo.Interpreter
     build-depends:    parser-combinators,
                       containers,
+                      filepath,
                       mtl
 
 executable Frevo

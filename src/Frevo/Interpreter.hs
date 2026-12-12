@@ -15,7 +15,7 @@ import qualified Data.Map.Strict as M
 import Data.Maybe (mapMaybe)
 import qualified Data.Set as S
 import qualified Data.Text as T
-import Frevo.AST (Op (..), Pos)
+import Frevo.AST (Op (..), Pos, formatPos)
 import Frevo.Stdlib (lookupModule, moduleOfFun)
 import Frevo.TypedAST
 import Numeric (showFFloat)
@@ -288,7 +288,9 @@ callStdlib "potencia" [VFloat a, VFloat b] =
       let res = a ** b
       if isNaN res
         then throwError (DomainError "potencia não definida para esses valores")
-        else return (VFloat res)
+        else if isInfinite res
+          then throwError (DomainError "resultado de potencia fora da faixa de Quebrado")
+          else return (VFloat res)
 callStdlib "arredonda" [VFloat x] = toWhole round x
 callStdlib "chao" [VFloat x] = toWhole floor x
 callStdlib "teto" [VFloat x] = toWhole ceiling x
@@ -357,8 +359,8 @@ renderItem (VStr s) = "\"" ++ s ++ "\""
 renderItem value = render value
 
 runtimeErrorMessage :: RuntimeError -> String
-runtimeErrorMessage (RuntimeAt (line, col) err) =
-  "linha " ++ show line ++ ", coluna " ++ show col ++ ": " ++ runtimeErrorMessage err
+runtimeErrorMessage (RuntimeAt pos err) =
+  formatPos pos ++ ": " ++ runtimeErrorMessage err
 runtimeErrorMessage DivByZero = "divisão por zero"
 runtimeErrorMessage NoInput = "pergunta ficou sem resposta: a entrada acabou"
 runtimeErrorMessage EmptyListPop = "não dá pra tirar de uma ruma vazia"

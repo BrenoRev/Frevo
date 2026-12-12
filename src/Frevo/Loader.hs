@@ -19,8 +19,9 @@ import qualified Data.Text as T
 import Data.Text.Encoding.Error (UnicodeException)
 import qualified Data.Text.IO.Utf8 as T
 import Data.Void (Void)
-import Frevo.AST (Pos, Stmt (..))
+import Frevo.AST (Pos, Stmt (..), formatPos)
 import Frevo.Parser (parseProgram)
+import System.FilePath (joinPath, normalise, splitDirectories, splitDrive, takeDirectory, (</>))
 import Text.Megaparsec (ParseErrorBundle, errorBundlePretty)
 
 data LoadError
@@ -134,47 +135,25 @@ onUtf8Error mPos path _ = return (Left (LoadUtf8Error mPos path))
 
 resolvePath :: FilePath -> FilePath -> FilePath
 resolvePath _ "" = ""
-resolvePath currentFile target
-  | isAbsolute target = normalizePath target
-  | otherwise = case dirOf currentFile of
-      "" -> normalizePath target
-      "/" -> normalizePath ("/" ++ target)
-      dir -> normalizePath (dir ++ "/" ++ target)
+resolvePath currentFile target =
+  normalizePath (takeDirectory currentFile </> target)
 
-isSep :: Char -> Bool
-isSep c = c == '/' || c == '\\'
-
-isAbsolute :: FilePath -> Bool
-isAbsolute (c : _) = isSep c
-isAbsolute [] = False
-
-dirOf :: FilePath -> FilePath
-dirOf path = case dropWhile (not . isSep) (reverse path) of
-  [] -> ""
-  [_] -> "/"
-  _ : rest -> reverse rest
-
+-- normalise do filepath não colapsa "..", mas precisamos disso para que
+-- "comum.frevo" e "sub/../comum.frevo" sejam tratados como o mesmo arquivo.
 normalizePath :: FilePath -> FilePath
+normalizePath "" = ""
 normalizePath path =
-  let prefix = if isAbsolute path then "/" else ""
-      parts = collapse [] (splitSegments path)
-  in prefix ++ intercalate "/" parts
+  let (drive, rest) = splitDrive (normalise path)
+      parts = collapse (not (null drive)) [] (splitDirectories rest)
+  in if null drive && null parts then "." else drive ++ joinPath parts
   where
-    collapse acc [] = reverse acc
-    collapse acc ("." : rest) = collapse acc rest
-    collapse (top : restAcc) (".." : rest)
-      | top /= ".." = collapse restAcc rest
-    collapse acc (".." : rest)
-      | isAbsolute path = collapse acc rest
-      | otherwise = collapse (".." : acc) rest
-    collapse acc (seg : rest) = collapse (seg : acc) rest
-
-splitSegments :: FilePath -> [String]
-splitSegments s = case dropWhile isSep s of
-  "" -> []
-  rest ->
-    let (seg, after) = break isSep rest
-    in seg : splitSegments after
+    collapse _ acc [] = reverse acc
+    collapse isAbs acc ("." : xs) = collapse isAbs acc xs
+    collapse isAbs (top : restAcc) (".." : xs)
+      | top /= ".." = collapse isAbs restAcc xs
+    collapse True acc (".." : xs) = collapse True acc xs
+    collapse False acc (".." : xs) = collapse False (".." : acc) xs
+    collapse isAbs acc (seg : xs) = collapse isAbs (seg : acc) xs
 
 loadErrorTitle :: LoadError -> String
 loadErrorTitle (LoadOpenError _ path) = "Oxe, não deu pra abrir " ++ path ++ "."
@@ -193,4 +172,4 @@ loadErrorDetail (CircularImport mPos cycleFiles) =
 
 posPrefix :: Maybe Pos -> String
 posPrefix Nothing = ""
-posPrefix (Just (line, col)) = "linha " ++ show line ++ ", coluna " ++ show col ++ ": "
+posPrefix (Just pos) = formatPos pos ++ ": "

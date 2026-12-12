@@ -1,7 +1,12 @@
 module Frevo.AST where
 
--- Linha e coluna em que um comando começa.
-type Pos = (Int, Int)
+-- Arquivo, linha e coluna em que um comando começa.
+data Pos = Pos FilePath Int Int
+  deriving (Show, Eq)
+
+formatPos :: Pos -> String
+formatPos (Pos "" line col) = "linha " ++ show line ++ ", coluna " ++ show col
+formatPos (Pos file line col) = file ++ ", linha " ++ show line ++ ", coluna " ++ show col
 
 data Type = TInt | TFloat | TStr | TBool | TArray Type | TUnit
   deriving (Show, Eq)

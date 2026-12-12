@@ -128,13 +128,13 @@ spec = do
     prog "sinão x = 1 cabousse" `shouldSatisfy` isLeft
     prog "cabousse" `shouldSatisfy` isLeft
 
-  it "guarda linha e coluna de cada comando, inclusive dentro de bloco" $
+  it "guarda arquivo, linha e coluna de cada comando, inclusive dentro de bloco" $
     parseProgram "t" "traz Matematica\nfunção f() -> Nadica\r\n  segue\r\ncabousse\nProsa ação = \"x\" espia(ação)"
       `shouldBe` Right
-        [ SAt (1, 1) (SImportMod "Matematica")
-        , SAt (2, 1) (SFun "f" [] TUnit [SAt (3, 3) SContinue])
-        , SAt (5, 1) (SDecl TStr "ação" (EStr "x"))
-        , SAt (5, 18) (SCall "espia" [EVar "ação"])
+        [ SAt (Pos "t" 1 1) (SImportMod "Matematica")
+        , SAt (Pos "t" 2 1) (SFun "f" [] TUnit [SAt (Pos "t" 3 3) SContinue])
+        , SAt (Pos "t" 5 1) (SDecl TStr "ação" (EStr "x"))
+        , SAt (Pos "t" 5 18) (SCall "espia" [EVar "ação"])
         ]
 
   it "aceita os programas de exemplo" $

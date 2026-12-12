@@ -35,8 +35,8 @@ argCount 1 = "1 argumento"
 argCount n = show n ++ " argumentos"
 
 typeErrorMessage :: TypeError -> String
-typeErrorMessage (TypeAt (line, col) err) =
-  "linha " ++ show line ++ ", coluna " ++ show col ++ ": " ++ typeErrorMessage err
+typeErrorMessage (TypeAt pos err) =
+  formatPos pos ++ ": " ++ typeErrorMessage err
 typeErrorMessage (TypeMismatch expected found) =
   "era pra ser " ++ typeName expected ++ ", mas veio " ++ typeName found
 typeErrorMessage (InvalidOp op t1 t2) =

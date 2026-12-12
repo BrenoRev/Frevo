@@ -1,11 +1,13 @@
 {-# LANGUAGE OverloadedStrings #-}
 module Frevo.InterpreterSpec (spec) where
 
+import Data.Functor.Identity (runIdentity)
 import Data.IORef
+import qualified Data.Map as M
 import Data.Text (Text)
 import Frevo.AST
 import Frevo.Interpreter
-import Frevo.Loader (loadProgram)
+import Frevo.Loader (LoadError (..), loadProgram, resolveImportsWith)
 import Frevo.Parser (parseProgram)
 import Frevo.TypeChecker (typecheckProgram)
 import Frevo.TypedAST
@@ -196,42 +198,61 @@ spec = do
 
   describe "erros de execução" $ do
     it "divisão ou resto por zero aponta o comando" $ do
-      runFrevo [] "espia(1)\nespia(1 / 0)\nespia(2)" `shouldReturn` (Left (RuntimeAt (2, 1) DivByZero), "1\n")
-      runFrevo [] "Quebrado z = 0.0\nespia(1.5 / z)" `shouldReturn` (Left (RuntimeAt (2, 1) DivByZero), "")
-      runFrevo [] "espia(5 % 0)" `shouldReturn` (Left (RuntimeAt (1, 1) DivByZero), "")
+      runFrevo [] "espia(1)\nespia(1 / 0)\nespia(2)" `shouldReturn` (Left (RuntimeAt (Pos "t" 2 1) DivByZero), "1\n")
+      runFrevo [] "Quebrado z = 0.0\nespia(1.5 / z)" `shouldReturn` (Left (RuntimeAt (Pos "t" 2 1) DivByZero), "")
+      runFrevo [] "espia(5 % 0)" `shouldReturn` (Left (RuntimeAt (Pos "t" 1 1) DivByZero), "")
 
     it "divisão por zero dentro da função aponta o comando do corpo" $
       runFrevo [] "função f(Numero a) -> Numero\n  devolve 10 / a\ncabousse\nespia(f(0))"
-        `shouldReturn` (Left (RuntimeAt (2, 3) DivByZero), "")
+        `shouldReturn` (Left (RuntimeAt (Pos "t" 2 3) DivByZero), "")
 
     it "pergunta sem entrada é erro de execução" $
-      runFrevo [] "Prosa n = pergunta(\"? \")" `shouldReturn` (Left (RuntimeAt (1, 1) NoInput), "? ")
+      runFrevo [] "Prosa n = pergunta(\"? \")" `shouldReturn` (Left (RuntimeAt (Pos "t" 1 1) NoInput), "? ")
 
     it "tira em ruma vazia e pega fora dos limites são erros de execução com posição" $ do
       runFrevo [] "Ruma de Numero v = []\nespia(tira(v))"
-        `shouldReturn` (Left (RuntimeAt (2, 1) EmptyListPop), "")
+        `shouldReturn` (Left (RuntimeAt (Pos "t" 2 1) EmptyListPop), "")
       runFrevo [] "espia(pega([10, 20], 2))"
-        `shouldReturn` (Left (RuntimeAt (1, 1) (IndexOutOfBounds 2 2)), "")
+        `shouldReturn` (Left (RuntimeAt (Pos "t" 1 1) (IndexOutOfBounds 2 2)), "")
       runFrevo [] "espia(pega([10, 20], -1))"
-        `shouldReturn` (Left (RuntimeAt (1, 1) (IndexOutOfBounds (-1) 2)), "")
+        `shouldReturn` (Left (RuntimeAt (Pos "t" 1 1) (IndexOutOfBounds (-1) 2)), "")
       runFrevo [] "espia(pega([10], 18446744073709551616))"
-        `shouldReturn` (Left (RuntimeAt (1, 1) (IndexOutOfBounds 18446744073709551616 1)), "")
+        `shouldReturn` (Left (RuntimeAt (Pos "t" 1 1) (IndexOutOfBounds 18446744073709551616 1)), "")
 
     it "erros de domínio em Matematica e Texto são erros de execução" $ do
       runFrevo [] "traz Matematica\nespia(raiz(-1.0))"
-        `shouldReturn` (Left (RuntimeAt (2, 1) (DomainError "não dá pra tirar raiz quadrada de número negativo")), "")
+        `shouldReturn` (Left (RuntimeAt (Pos "t" 2 1) (DomainError "não dá pra tirar raiz quadrada de número negativo")), "")
       runFrevo [] "traz Matematica\nespia(potencia(0.0, -1.0))"
-        `shouldReturn` (Left (RuntimeAt (2, 1) (DomainError "não dá pra elevar zero a expoente negativo")), "")
+        `shouldReturn` (Left (RuntimeAt (Pos "t" 2 1) (DomainError "não dá pra elevar zero a expoente negativo")), "")
       runFrevo [] "traz Matematica\nespia(potencia(-2.0, 0.5))"
-        `shouldReturn` (Left (RuntimeAt (2, 1) (DomainError "potencia não definida para esses valores")), "")
+        `shouldReturn` (Left (RuntimeAt (Pos "t" 2 1) (DomainError "potencia não definida para esses valores")), "")
+      runFrevo [] "traz Matematica\nespia(potencia(10.0, 400.0))"
+        `shouldReturn` (Left (RuntimeAt (Pos "t" 2 1) (DomainError "resultado de potencia fora da faixa de Quebrado")), "")
       runFrevo [] "traz Matematica\nespia(chao(1.0e300 * 1.0e300))"
-        `shouldReturn` (Left (RuntimeAt (2, 1) (DomainError "não dá pra converter esse Quebrado para Numero")), "")
+        `shouldReturn` (Left (RuntimeAt (Pos "t" 2 1) (DomainError "não dá pra converter esse Quebrado para Numero")), "")
       runFrevo [] "traz Texto\nespia(parte(\"a,b\", \"\"))"
-        `shouldReturn` (Left (RuntimeAt (2, 1) (DomainError "parte não aceita separador vazio")), "")
+        `shouldReturn` (Left (RuntimeAt (Pos "t" 2 1) (DomainError "parte não aceita separador vazio")), "")
 
     it "erro dentro da função passada para aplica aponta o comando da função" $
       runFrevo [] "função inv(Numero x) -> Numero\n  devolve 10 / x\ncabousse\nespia(aplica([2, 0], inv))"
-        `shouldReturn` (Left (RuntimeAt (2, 3) DivByZero), "")
+        `shouldReturn` (Left (RuntimeAt (Pos "t" 2 3) DivByZero), "")
+
+    it "erro de execução dentro de função importada aponta o arquivo importado" $ do
+      let files = M.fromList [("lib/calc.frevo", "função inv(Numero x) -> Numero\n  devolve 10 / x\ncabousse\n")]
+          readMem path = return (maybe (Left (LoadOpenError Nothing path)) Right (M.lookup path files))
+          mainSrc = "traz \"lib/calc.frevo\"\nespia(inv(0))\n"
+      case parseProgram "main.frevo" mainSrc of
+        Left err -> fail (errorBundlePretty err)
+        Right parsed -> case runIdentity (resolveImportsWith readMem "main.frevo" parsed) of
+          Left err -> fail (show err)
+          Right resolved -> case typecheckProgram resolved of
+            Left err -> fail (show err)
+            Right typed -> do
+              (res, out) <- execute [] typed
+              out `shouldBe` ""
+              res `shouldBe` Left (RuntimeAt (Pos "lib/calc.frevo" 2 3) DivByZero)
+              either runtimeErrorMessage (const "") res
+                `shouldBe` "lib/calc.frevo, linha 2, coluna 3: divisão por zero"
 
     it "programa mal tipado que pule a checagem trava em vez de seguir" $ do
       execute [] [TSAssign TInt "x" (TEInt 1)] `shouldReturn` (Left (Stuck "atribuição a x"), "")
@@ -244,8 +265,10 @@ spec = do
       execute [] [TSImportMod "Inexistente"]
         `shouldReturn` (Left (Stuck "módulo desconhecido Inexistente"), "")
 
-    it "mensagens começam pela linha e coluna" $ do
-      runtimeErrorMessage (RuntimeAt (2, 1) DivByZero) `shouldBe` "linha 2, coluna 1: divisão por zero"
+    it "mensagens começam pelo arquivo, linha e coluna" $ do
+      runtimeErrorMessage (RuntimeAt (Pos "" 2 1) DivByZero) `shouldBe` "linha 2, coluna 1: divisão por zero"
+      runtimeErrorMessage (RuntimeAt (Pos "lib/calc.frevo" 2 1) DivByZero)
+        `shouldBe` "lib/calc.frevo, linha 2, coluna 1: divisão por zero"
       runtimeErrorMessage EmptyListPop `shouldBe` "não dá pra tirar de uma ruma vazia"
       runtimeErrorMessage (IndexOutOfBounds 5 2) `shouldBe` "índice 5 fora da ruma de tamanho 2"
       runtimeErrorMessage (DomainError "erro") `shouldBe` "erro"

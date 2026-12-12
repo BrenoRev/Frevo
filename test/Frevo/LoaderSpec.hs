@@ -8,7 +8,8 @@ import Data.Text (Text)
 import Frevo.AST
 import Frevo.Loader
 import Frevo.Parser (parseProgram)
-import Frevo.TypeChecker (typecheckProgram)
+import Frevo.TypeChecker (typeErrorMessage, typecheckProgram)
+import Frevo.TypeEnv (TypeError (..))
 import Test.Hspec
 
 resolveMem :: M.Map FilePath Text -> FilePath -> Text -> Either LoadError [Stmt]
@@ -59,45 +60,79 @@ spec = do
         Left err -> expectationFailure (show err)
         Right prog -> typecheckProgram prog `shouldSatisfy` isRight
 
-    it "importação em diamante inclui o arquivo comum uma única vez" $ do
+    it "importação em diamante inclui o arquivo comum uma única vez, inclusive via ../" $ do
       let files = M.fromList
             [ ("comum.frevo", "função um() -> Numero devolve 1 cabousse\n")
             , ("b.frevo", "traz \"comum.frevo\"\nfunção fb() -> Numero devolve um() cabousse\n")
-            , ("c.frevo", "traz \"./comum.frevo\"\nfunção fc() -> Numero devolve um() cabousse\n")
+            , ("sub/c.frevo", "traz \"../comum.frevo\"\nfunção fc() -> Numero devolve um() cabousse\n")
             ]
-          mainSrc = "traz \"b.frevo\"\ntraz \"c.frevo\"\nespia(fb() + fc())\n"
+          mainSrc = "traz \"b.frevo\"\ntraz \"sub/c.frevo\"\nespia(fb() + fc())\n"
       case resolveMem files "main.frevo" mainSrc of
         Left err -> expectationFailure (show err)
         Right prog -> typecheckProgram prog `shouldSatisfy` isRight
 
-    it "detecta importação circular direta com posição" $
-      resolveMem M.empty "a.frevo" "traz \"a.frevo\"\n"
-        `shouldBe` Left (CircularImport (Just (1, 1)) ["a.frevo", "a.frevo"])
+    it "traz de módulo em arquivo importado vale para o programa inteiro" $ do
+      let files = M.fromList
+            [ ("lib/m.frevo", "traz Matematica\nfunção r(Quebrado x) -> Quebrado devolve raiz(x) cabousse\n")
+            ]
+          usaDireto = "traz \"lib/m.frevo\"\nespia(raiz(4.0))\n"
+          colide = "função raiz(Numero x) -> Numero devolve x cabousse\ntraz \"lib/m.frevo\"\n"
+      case resolveMem files "main.frevo" usaDireto of
+        Left err -> expectationFailure (show err)
+        Right prog -> typecheckProgram prog `shouldSatisfy` isRight
+      case resolveMem files "main.frevo" colide of
+        Left err -> expectationFailure (show err)
+        Right prog ->
+          typecheckProgram prog `shouldBe` Left (TypeAt (Pos "lib/m.frevo" 1 1) (DuplicateFun "raiz"))
 
-    it "detecta importação circular indireta com a cadeia completa" $ do
+    it "erro de tipo em arquivo importado preserva o nome do arquivo, linha e coluna" $ do
+      let files = M.fromList
+            [ ("lib/ruim.frevo", "função f() -> Numero\n  Numero x = 1\n  Numero y = 2\n  devolve x + \"a\"\ncabousse\n")
+            ]
+          mainSrc = "traz \"lib/ruim.frevo\"\nespia(f())\n"
+      case resolveMem files "main.frevo" mainSrc of
+        Left err -> expectationFailure (show err)
+        Right prog -> case typecheckProgram prog of
+          Left err -> do
+            err `shouldBe` TypeAt (Pos "lib/ruim.frevo" 4 3) (InvalidOp Add TInt TStr)
+            typeErrorMessage err
+              `shouldBe` "lib/ruim.frevo, linha 4, coluna 3: não dá pra usar + entre Numero e Prosa"
+          Right _ -> expectationFailure "esperava erro de tipo no arquivo importado"
+
+    it "detecta importação circular direta com arquivo, linha e coluna" $
+      resolveMem M.empty "a.frevo" "traz \"a.frevo\"\n"
+        `shouldBe` Left (CircularImport (Just (Pos "a.frevo" 1 1)) ["a.frevo", "a.frevo"])
+
+    it "detecta importação circular indireta apontando o arquivo que fechou o ciclo" $ do
       let files = M.fromList
             [ ("b.frevo", "traz \"a.frevo\"\n")
             ]
       resolveMem files "a.frevo" "espia(1)\ntraz \"b.frevo\"\n"
-        `shouldBe` Left (CircularImport (Just (1, 1)) ["a.frevo", "b.frevo", "a.frevo"])
+        `shouldBe` Left (CircularImport (Just (Pos "b.frevo" 1 1)) ["a.frevo", "b.frevo", "a.frevo"])
 
-    it "reporta erro com linha e coluna quando o arquivo importado não existe" $
+    it "reporta erro com arquivo, linha e coluna quando o arquivo importado não existe" $ do
       resolveMem M.empty "a.frevo" "espia(1)\n  traz \"sumiu.frevo\"\n"
-        `shouldBe` Left (LoadOpenError (Just (2, 3)) "sumiu.frevo")
+        `shouldBe` Left (LoadOpenError (Just (Pos "a.frevo" 2 3)) "sumiu.frevo")
+      let files = M.fromList [("sub/b.frevo", "# aviso\ntraz \"sumiu.frevo\"\n")]
+      resolveMem files "a.frevo" "traz \"sub/b.frevo\"\n"
+        `shouldBe` Left (LoadOpenError (Just (Pos "sub/b.frevo" 2 1)) "sub/sumiu.frevo")
 
     it "reporta erro de sintaxe dentro do arquivo importado" $ do
       let files = M.fromList [("ruim.frevo", "função f() cabousse\n")]
       resolveMem files "a.frevo" "traz \"ruim.frevo\"\n" `shouldSatisfy` isLeft
 
   describe "mensagens de erro" $ do
-    it "formata importação circular com posição e cadeia" $ do
-      let err = CircularImport (Just (2, 1)) ["a.frevo", "b.frevo", "a.frevo"]
+    it "formata importação circular com arquivo, posição e cadeia" $ do
+      let err = CircularImport (Just (Pos "b.frevo" 2 1)) ["a.frevo", "b.frevo", "a.frevo"]
       loadErrorTitle err `shouldBe` "Oxe, deu volta em círculo nos arquivos:"
-      loadErrorDetail err `shouldBe` "linha 2, coluna 1: importação circular: a.frevo -> b.frevo -> a.frevo\n"
+      loadErrorDetail err
+        `shouldBe` "b.frevo, linha 2, coluna 1: importação circular: a.frevo -> b.frevo -> a.frevo\n"
 
     it "formata erro de abertura com posição do traz" $ do
-      let err = LoadOpenError (Just (3, 1)) "falta.frevo"
+      let err = LoadOpenError (Just (Pos "main.frevo" 3 1)) "falta.frevo"
       loadErrorTitle err `shouldBe` "Oxe, não deu pra abrir falta.frevo."
+      loadErrorDetail err
+        `shouldBe` "main.frevo, linha 3, coluna 1: Confira se o arquivo existe e se dá pra ler ele.\n"
       loadErrorDetail err `shouldContain` "linha 3, coluna 1:"
 
   describe "carregamento em disco" $ do

@@ -97,7 +97,7 @@ pType = choice
 located :: Parser Stmt -> Parser Stmt
 located p = do
   pos <- getSourcePos
-  SAt (unPos (sourceLine pos), unPos (sourceColumn pos)) <$> p
+  SAt (Pos (sourceName pos) (unPos (sourceLine pos)) (unPos (sourceColumn pos))) <$> p
 
 pStmt :: Parser Stmt
 pStmt = located $ choice
