@@ -230,7 +230,7 @@ devolve₁(qualquer outro)         = falso
 Em vez de descartar os tipos descobertos, `typecheckProgram :: [Stmt] -> Either TypeError [TStmt]` devolve uma **AST anotada com `Type`** (`src/Frevo/TypedAST.hs`), sem GADTs nem extensões extras. Cada `TExpr` informa seu tipo via `exprType` (total):
 
 - Listas vazias verificadas por `checkTyped` já saem com o tipo do elemento (`TEList TInt []`).
-- Operadores sobrecarregados carregam o tipo do resultado (`TEBinOp TInt Div …` × `TEBinOp TFloat Div …`), facilitando o tradutor `TypedAST → TAC` e a geração de `//` × `/` em Python na Entrega 4.
+- Operadores sobrecarregados carregam o tipo do resultado (`TEBinOp TInt Div …` × `TEBinOp TFloat Div …`): `CodeGen.hs` usa essa anotação para emitir `_frevo_div_int` ou `_frevo_div_float`, sem redescobrir o tipo em tempo de execução. A tradução `TypedAST → TAC` continua pendente na Entrega 4.
 - `aplica` e `enxuga` ganham nós dedicados (`TEAplica` e `TEEnxuga`) com os tipos de entrada/saída e o nome da função já resolvidos, sem confundir função com variável.
 - `TStmt` não possui construtor para `traz "arquivo.frevo"`, garantindo por construção que todo import de arquivo já foi resolvido pelo `Loader`.
 

@@ -39,20 +39,27 @@ cabal run Frevo -- examples/03_feira.frevo              # checa os tipos e execu
 cabal run Frevo -- examples/04_oficina.frevo            # exemplo com traz, stdlib, Ruma, aplica e enxuga
 cabal run Frevo -- --ast examples/03_feira.frevo        # só imprime a AST do parser
 cabal run Frevo -- --typed-ast examples/03_feira.frevo  # checa e imprime a AST tipada
-cabal run exe:Frevo -- -o saida.py examples/03_feira.frevo # gera Python
+cabal run Frevo -- -o saida.py examples/03_feira.frevo     # gera Python
 cabal test                                              # roda a suíte de testes
 scripts/verificar.sh                                    # tudo o que o CI roda: build, testes, exemplos e lint
 ```
 
-O Python gerado importa `frevo_runtime.py`. No PowerShell, gere e execute o arquivo assim:
+O Python é gerado a partir da AST tipada, e importa `frevo_runtime.py`. Em Linux/macOS, gere e execute assim:
+
+```sh
+cabal run Frevo -- -o saida.py examples/03_feira.frevo
+PYTHONPATH=runtime python3 saida.py
+```
+
+No PowerShell:
 
 ```powershell
-cabal run exe:Frevo -- -o saida.py examples\03_feira.frevo
+cabal run Frevo -- -o saida.py examples\03_feira.frevo
 $env:PYTHONPATH = "$PWD\runtime"
 python saida.py
 ```
 
-Mantenha `runtime` no `PYTHONPATH` ou coloque `frevo_runtime.py` junto do arquivo gerado.
+Os testes de integração em `scripts/test_codegen.py`, executados por `scripts/verificar.sh` e pelo CI, comparam a saída, os erros e o código de saída do interpretador com os do Python gerado para os exemplos e casos de regressão.
 
 O programa passa por quatro etapas, nesta ordem: parser, resolução de arquivos importados (`traz "..."`), checagem de tipos e execução. Um erro em qualquer uma delas mostra arquivo, linha e coluna (TAB conta como 8 colunas) e sai com código 1, e nada do programa roda se o carregamento, a sintaxe ou os tipos estiverem errados. Arquivo que não existe, que não está em UTF-8 ou que forma importação circular também sai com código 1, com uma mensagem própria.
 
@@ -96,6 +103,7 @@ A gramática está em [docs/gramatica.ebnf](docs/gramatica.ebnf) e a especifica�
 | `Numero` | Inteiro sem limite (`Integer`), como o `int` do Python | `Int` de 64 bits: o literal e a conta davam a volta sem aviso |
 | Divisão por zero | Erro de execução em `Numero` e em `Quebrado` | `Infinity` em `Quebrado`: ensina menos que a mensagem |
 | `e` / `ou` | Curto-circuito | Avaliar os dois lados: `x == 0 ou 10 / x > 1` quebraria |
+| Geração Python atual | Traduz diretamente a AST tipada; preserva o tipo de divisão e separa variáveis/funções | Traduzir a AST não tipada exigiria redescobrir essas decisões pelo nome |
 
 As regras de tipagem estão em [docs/tipos.md](docs/tipos.md) e a semântica operacional em [docs/semantica.md](docs/semantica.md).
 

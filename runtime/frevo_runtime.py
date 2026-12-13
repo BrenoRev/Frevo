@@ -106,12 +106,6 @@ def _frevo_div_float(a: float, b: float) -> float:
     return a / b
 
 
-def _frevo_div(a, b):
-    if type(a) is int and type(b) is int:
-        return _frevo_div_int(a, b)
-    return _frevo_div_float(a, b)
-
-
 def _frevo_mod(a: int, b: int) -> int:
     if b == 0:
         raise FrevoRuntimeError("divisão por zero", _frevo_pos)

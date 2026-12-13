@@ -47,13 +47,15 @@ checkAndRun prog = do
 
 checkAndCompile :: Maybe FilePath -> [Stmt] -> IO ()
 checkAndCompile mOut prog = do
-  _ <- typecheckOrFail prog
-  let pyCode = generatePython prog
-  case mOut of
-    Nothing -> putStrLn pyCode
-    Just outPath -> withFile outPath WriteMode $ \handle -> do
-      hSetEncoding handle utf8
-      hPutStr handle pyCode
+  typed <- typecheckOrFail prog
+  case generatePython typed of
+    Left err -> failWith "Vixe, num deu pra gerar Python:" (err ++ "\n")
+    Right pyCode ->
+      case mOut of
+        Nothing -> putStrLn pyCode
+        Just outPath -> withFile outPath WriteMode $ \handle -> do
+          hSetEncoding handle utf8
+          hPutStr handle pyCode
 
 terminal :: Console
 terminal = Console { writeOut = writeFlushed, readIn = readLineOrEnd }
