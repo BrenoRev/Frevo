@@ -39,9 +39,20 @@ cabal run Frevo -- examples/03_feira.frevo              # checa os tipos e execu
 cabal run Frevo -- examples/04_oficina.frevo            # exemplo com traz, stdlib, Ruma, aplica e enxuga
 cabal run Frevo -- --ast examples/03_feira.frevo        # só imprime a AST do parser
 cabal run Frevo -- --typed-ast examples/03_feira.frevo  # checa e imprime a AST tipada
+cabal run exe:Frevo -- -o saida.py examples/03_feira.frevo # gera Python
 cabal test                                              # roda a suíte de testes
 scripts/verificar.sh                                    # tudo o que o CI roda: build, testes, exemplos e lint
 ```
+
+O Python gerado importa `frevo_runtime.py`. No PowerShell, gere e execute o arquivo assim:
+
+```powershell
+cabal run exe:Frevo -- -o saida.py examples\03_feira.frevo
+$env:PYTHONPATH = "$PWD\runtime"
+python saida.py
+```
+
+Mantenha `runtime` no `PYTHONPATH` ou coloque `frevo_runtime.py` junto do arquivo gerado.
 
 O programa passa por quatro etapas, nesta ordem: parser, resolução de arquivos importados (`traz "..."`), checagem de tipos e execução. Um erro em qualquer uma delas mostra arquivo, linha e coluna (TAB conta como 8 colunas) e sai com código 1, e nada do programa roda se o carregamento, a sintaxe ou os tipos estiverem errados. Arquivo que não existe, que não está em UTF-8 ou que forma importação circular também sai com código 1, com uma mensagem própria.
 
