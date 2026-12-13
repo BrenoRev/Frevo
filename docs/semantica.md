@@ -105,6 +105,8 @@ Os argumentos são avaliados da esquerda para a direita, e depois:
 
 O corpo roda numa pilha que tem **só os parâmetros**, a mesma escolha do sistema de tipos (S-Fun em [tipos.md](tipos.md)). A pilha σ de quem chamou volta intacta no fim: σ' é descartada.
 
+**Limite de recursão no runtime Python.** O interpretador em Haskell executa chamadas recursivas na heap sem limite fixo de profundidade. Já o runtime em Python (`runtime/frevo_runtime.py`) herda o limite de pilha de chamadas do CPython (e o decorador `_frevo_func` acrescenta um frame por chamada). Em vez de elevar a pilha de thread com risco de *stack overflow* em C dependente do sistema operacional, `_frevo_run` captura `RecursionError` e encerra o programa no formato de erro de execução da Frevo (`limite de recursão excedido`, código de saída `1`).
+
 **Stdlib** (ι é a entrada, ο a saída, `·` é concatenação):
 
 ```
