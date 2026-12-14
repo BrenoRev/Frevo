@@ -1,9 +1,10 @@
 module Main where
 
 import Frevo.AST (Stmt)
+import Frevo.CodeGen (generatePython)
 import Frevo.Interpreter (Console (..), runProgram, runtimeErrorMessage)
 import Frevo.Loader (LoadError, loadErrorDetail, loadErrorTitle, loadProgram, parseFile)
-import Frevo.TypeChecker (typeErrorMessage, typecheckProgram)
+import Frevo.TypeChecker (typecheckProgram, typeErrorMessage)
 import Frevo.TypedAST (TStmt)
 import System.Environment (getArgs)
 import System.Exit (exitFailure)
@@ -17,8 +18,10 @@ main = do
   case args of
     ["--ast", path] -> runLoader (parseFile path) >>= mapM_ print
     ["--typed-ast", path] -> runLoader (loadProgram path) >>= typecheckOrFail >>= mapM_ print
+    ["--py", path] -> runLoader (loadProgram path) >>= checkAndCompile Nothing
+    ["-o", outPath, path] -> runLoader (loadProgram path) >>= checkAndCompile (Just outPath)
     [path] -> runLoader (loadProgram path) >>= checkAndRun
-    _ -> failWith "Uso: Frevo [--ast | --typed-ast] <arquivo.frevo>" ""
+    _ -> failWith "Uso: Frevo [--ast | --typed-ast | --py | -o saida.py] <arquivo.frevo>" ""
 
 runLoader :: IO (Either LoadError [Stmt]) -> IO [Stmt]
 runLoader action = do
@@ -41,6 +44,18 @@ checkAndRun prog = do
   case result of
     Right () -> return ()
     Left err -> failWith "Eita, deu ruim rodando o programa:" (runtimeErrorMessage err ++ "\n")
+
+checkAndCompile :: Maybe FilePath -> [Stmt] -> IO ()
+checkAndCompile mOut prog = do
+  typed <- typecheckOrFail prog
+  case generatePython typed of
+    Left err -> failWith "Vixe, num deu pra gerar Python:" (err ++ "\n")
+    Right pyCode ->
+      case mOut of
+        Nothing -> putStrLn pyCode
+        Just outPath -> withFile outPath WriteMode $ \handle -> do
+          hSetEncoding handle utf8
+          hPutStr handle pyCode
 
 terminal :: Console
 terminal = Console { writeOut = writeFlushed, readIn = readLineOrEnd }

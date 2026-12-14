@@ -33,8 +33,9 @@ fi
 
 if command -v python3 > /dev/null; then
   python3 -B -m unittest discover -s runtime -v
+  python3 -B scripts/test_codegen.py
 else
-  echo "python3 não instalado: testes do runtime não executados"
+  echo "python3 não instalado: testes do runtime e do código gerado não executados"
 fi
 
 echo "Tudo certo."

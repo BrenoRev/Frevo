@@ -87,12 +87,14 @@ Gramática: [docs/gramatica.ebnf](docs/gramatica.ebnf). Decisões e cortes: [doc
 | [src/Frevo/Statement.hs](src/Frevo/Statement.hs) | `checkBlockTyped`: comandos, escopos, laços, funções, `traz` de módulos e `alwaysReturns` |
 | [src/Frevo/TypeChecker.hs](src/Frevo/TypeChecker.hs) | `typecheckProgram :: [Stmt] -> Either TypeError [TStmt]` e as mensagens de erro de tipo em português |
 | [src/Frevo/Interpreter.hs](src/Frevo/Interpreter.hs) | Interpretador big-step sobre `[TStmt]`: `eval`, `exec`, pilha de escopos, prelude, módulos `Matematica`/`Texto`, erros de execução |
-| [app/Main.hs](app/Main.hs) | CLI: carregamento (`Loader`) → checagem (`TypedAST`) → execução; `--ast` e `--typed-ast`; erro com arquivo, linha e coluna e código de saída 1 |
-| [test/](test/) | hspec: `LexerSpec`, `ExprSpec`, `StmtSpec`, `ErroSpec` (parser); `LoaderSpec` (imports); `TypeSpec`, `InferSpec`, `StatementSpec`, `TypeCheckerSpec` (tipos); `InterpreterSpec` |
-| [examples/](examples/) | `01_bom_dia`, `02_passos`, `03_feira`, `04_oficina` (+ `lib/calculos`) — juntos usam toda a linguagem |
+| [src/Frevo/CodeGen.hs](src/Frevo/CodeGen.hs) | Geração de Python a partir de `[TStmt]`, com nomes de variáveis por declaração e chamadas ao runtime |
+| [app/Main.hs](app/Main.hs) | CLI: carregamento (`Loader`) → checagem (`TypedAST`) → execução ou geração Python (`-o`/`--py`); `--ast` e `--typed-ast` |
+| [test/](test/) | hspec: `LexerSpec`, `ExprSpec`, `StmtSpec`, `ErroSpec` (parser); `LoaderSpec` (imports); `TypeSpec`, `InferSpec`, `StatementSpec`, `TypeCheckerSpec` (tipos); `InterpreterSpec`, `CodeGenSpec` |
+| [examples/](examples/) | `01_bom_dia`, `02_passos`, `03_feira`, `04_oficina` (+ `lib/calculos`); gerados não são versionados |
 | [docs/](docs/) | Gramática, especificação, regras de tipagem (`tipos.md`), semântica operacional (`semantica.md`) e o PDF do levantamento de vocabulário |
 | [docs/regras/](docs/regras/) | Padrões de código, linguagem, testes, git e a definição de pronto — **seguir sempre** |
 | [scripts/verificar.sh](scripts/verificar.sh) | Tudo o que o CI roda, em um comando |
+| [scripts/test_codegen.py](scripts/test_codegen.py) | Compara interpretador e Python gerado nos exemplos e regressões |
 | [docs/procedimentos/](docs/procedimentos/) | Passo a passo para revisar um PR e para gerar o guia de estudo (PDF gerado, que não se commita) |
 | [.claude/](.claude/), [CLAUDE.md](CLAUDE.md) | Atalhos do Claude Code para os arquivos acima; não têm conteúdo próprio |
 | [.github/workflows/ci.yml](.github/workflows/ci.yml) | CI do PR: build com `-Werror`, testes, exemplos, hlint |
@@ -104,11 +106,12 @@ scripts/verificar.sh                                    # build -Werror, testes,
 cabal run Frevo -- examples/03_feira.frevo              # checa e executa
 cabal run Frevo -- --ast examples/03_feira.frevo        # só a AST do parser
 cabal run Frevo -- --typed-ast examples/03_feira.frevo  # AST anotada com tipos
+cabal run Frevo -- -o saida.py examples/03_feira.frevo   # gera Python da AST tipada
 ```
 
 ## 4. Estado atual e por onde seguir
 
-**Entregas 1, 2 e 3 implementadas na `main`:** parser, loader de arquivos, type checker com AST tipada e posição (com arquivo) nos erros, interpretador big-step, stdlib (`Matematica`, `Texto`, operações de `Ruma` e alta ordem), regras de tipagem em [docs/tipos.md](docs/tipos.md) e semântica em [docs/semantica.md](docs/semantica.md).
+**Entregas 1, 2 e 3 implementadas na `main`:** parser, loader de arquivos, type checker com AST tipada e posição (com arquivo) nos erros, interpretador big-step, stdlib (`Matematica`, `Texto`, operações de `Ruma` e alta ordem), regras de tipagem em [docs/tipos.md](docs/tipos.md) e semântica em [docs/semantica.md](docs/semantica.md). A Entrega 4 está em andamento: há geração direta de Python a partir da AST tipada e teste de equivalência com o interpretador; TAC, CFG, análise de fluxo de dados e otimizações ainda faltam.
 
 Falta, fora do código: slides da Entrega 1 e a preparação de cada integrante para a arguição. Todos precisam saber explicar o parser, as regras de tipagem com o argumento de soundness de cada uma, e a correspondência entre regra big-step e código.
 
@@ -189,8 +192,9 @@ Frevo só tem comentário de linha, então "comentário não fechado" não se ap
 - [ ] Ao menos uma análise de fluxo de dados (liveness, reaching definitions, available expressions), com *lattice* e função de transferência documentados
 - [ ] Ao menos duas otimizações sobre TAC, cada uma com argumento de preservação de comportamento
 - [ ] Evidência empírica antes/depois (nº de instruções TAC e/ou tempo) em 3+ programas
-- [ ] Geração de código para a linguagem alvo
-- [ ] Testes de equivalência semântica: otimizado × não otimizado, mesmas entradas, mesma saída
+- [x] Geração de código para a linguagem alvo: Python a partir da AST tipada
+- [x] Testes de equivalência: interpretador × Python gerado, com as mesmas entradas e saídas (incluindo os exemplos e regressões)
+- [ ] Testes de equivalência semântica entre código otimizado e não otimizado
 - [ ] Documento final consolidando as decisões das quatro entregas
 
 ### Seminário

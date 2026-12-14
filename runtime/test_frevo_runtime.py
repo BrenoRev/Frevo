@@ -53,6 +53,15 @@ class TestAritmetica(unittest.TestCase):
     def test_divisao_quebrado(self):
         self.assertEqual(rt._frevo_div_float(7.0, 2.0), 3.5)
 
+    def test_divisao_gerada_usa_o_helper_especifico_do_tipo(self):
+        self.assertEqual(rt._frevo_div_int(7, 2), 3)
+        self.assertEqual(rt._frevo_div_int(-7, 2), -4)
+        self.assertEqual(rt._frevo_div_float(7.0, 2.0), 3.5)
+        with self.assertRaises(rt.FrevoRuntimeError):
+            rt._frevo_div_int(7, 0)
+        with self.assertRaises(rt.FrevoRuntimeError):
+            rt._frevo_div_float(7.0, 0.0)
+
     def test_resto_segue_sinal_do_divisor(self):
         self.assertEqual(rt._frevo_mod(7, 2), 1)
         self.assertEqual(rt._frevo_mod(-7, 2), 1)
