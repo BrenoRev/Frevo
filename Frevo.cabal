@@ -45,7 +45,8 @@ executable Frevo
     import:           shared
     hs-source-dirs:   app
     main-is:          Main.hs
-    build-depends:    Frevo
+    build-depends:    Frevo,
+                      containers
 
 test-suite spec
     import:           shared
