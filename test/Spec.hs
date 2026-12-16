@@ -1,4 +1,5 @@
 import qualified Frevo.ErroSpec
+import qualified Frevo.CFGSpec
 import qualified Frevo.CodeGenSpec
 import qualified Frevo.ExprSpec
 import qualified Frevo.InferSpec
@@ -26,3 +27,4 @@ main = hspec $ do
   describe "interpretador" Frevo.InterpreterSpec.spec
   describe "geração de Python" Frevo.CodeGenSpec.spec
   describe "tradução para TAC" Frevo.LowerSpec.spec
+  describe "blocos básicos, CFG e vivacidade" Frevo.CFGSpec.spec
