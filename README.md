@@ -40,6 +40,11 @@ cabal run Frevo -- examples/04_oficina.frevo            # exemplo com traz, stdl
 cabal run Frevo -- --ast examples/03_feira.frevo        # só imprime a AST do parser
 cabal run Frevo -- --typed-ast examples/03_feira.frevo  # checa e imprime a AST tipada
 cabal run Frevo -- -o saida.py examples/03_feira.frevo     # gera Python
+cabal run Frevo -- --tac examples/05_bloco.frevo        # imprime o código de três endereços (TAC)
+cabal run Frevo -- --tac-opt examples/05_bloco.frevo    # imprime o TAC otimizado
+cabal run Frevo -- --cfg examples/05_bloco.frevo        # blocos básicos, sucessores e variáveis vivas
+cabal run Frevo -- --run-tac-opt examples/05_bloco.frevo  # executa o TAC otimizado (--run-tac: sem otimizar)
+cabal run Frevo -- --stats examples/05_bloco.frevo      # instruções no código e executadas, antes e depois
 cabal test                                              # roda a suíte de testes
 scripts/verificar.sh                                    # tudo o que o CI roda: build, testes, exemplos e lint
 ```
@@ -61,7 +66,7 @@ python saida.py
 
 Os testes de integração em `scripts/test_codegen.py`, executados por `scripts/verificar.sh` e pelo CI, comparam a saída, os erros e o código de saída do interpretador com os do Python gerado para os exemplos e casos de regressão.
 
-O programa passa por quatro etapas, nesta ordem: parser, resolução de arquivos importados (`traz "..."`), checagem de tipos e execução. Um erro em qualquer uma delas mostra arquivo, linha e coluna (TAB conta como 8 colunas) e sai com código 1, e nada do programa roda se o carregamento, a sintaxe ou os tipos estiverem errados. Arquivo que não existe, que não está em UTF-8 ou que forma importação circular também sai com código 1, com uma mensagem própria.
+O programa passa por quatro etapas, nesta ordem: parser, resolução de arquivos importados (`traz "..."`), checagem de tipos e execução (ou geração de Python, ou tradução para TAC). Um erro em qualquer uma delas mostra arquivo, linha e coluna (TAB conta como 8 colunas) e sai com código 1, e nada do programa roda se o carregamento, a sintaxe ou os tipos estiverem errados. Arquivo que não existe, que não está em UTF-8 ou que forma importação circular também sai com código 1, com uma mensagem própria.
 
 | Etapa | Cabeçalho do erro | Exemplo |
 |---|---|---|
@@ -106,6 +111,19 @@ A gramática está em [docs/gramatica.ebnf](docs/gramatica.ebnf) e a especifica�
 | Geração Python atual | Traduz diretamente a AST tipada; preserva o tipo de divisão e separa variáveis/funções | Traduzir a AST não tipada exigiria redescobrir essas decisões pelo nome |
 
 As regras de tipagem estão em [docs/tipos.md](docs/tipos.md) e a semântica operacional em [docs/semantica.md](docs/semantica.md).
+
+## Decisões da Entrega 4
+
+| Decisão | Escolha | Alternativa descartada |
+|---|---|---|
+| Linguagem alvo | Python gerado da AST tipada, com runtime próprio | Gerar da AST sem tipos: `/` de `Numero` e de `Quebrado` viram operações diferentes |
+| Representação intermediária | TAC com alfa-renomeação e uma unidade por função | Escopo de bloco no TAC: complicaria toda análise |
+| `e` / `ou` no TAC | Saltos condicionais | Instrução booleana: quebraria o curto-circuito |
+| Análises de fluxo de dados | Vivacidade (para trás) e propagação de constantes de Kildall (para frente) | *Reaching definitions*: mesmo efeito com mais trabalho |
+| Otimizações | Propagação de constantes e cópias com folding; código morto; código inalcançável | Otimização de laço: difícil de argumentar que preserva o comportamento |
+| Validação | Interpretador de TAC; testes comparam interpretador da AST, TAC e TAC otimizado | Medir tempo: ruído maior que o ganho em programas pequenos |
+
+O TAC, as análises, as otimizações e os números de antes e depois estão em [docs/tac.md](docs/tac.md). As decisões das quatro entregas estão reunidas em [docs/decisoes.md](docs/decisoes.md).
 
 ## Extensões: importação, biblioteca padrão e alta ordem
 
@@ -326,6 +344,40 @@ Passagem explícita por cada item da checklist do marco.
 
 ---
 
+## Entrega 4: Geração de código e otimização
+
+Marco de implementação. O produto é a geração de código para a linguagem alvo, a representação intermediária, as análises de fluxo de dados, as otimizações e a evidência de que elas preservam o comportamento.
+
+### 4.1 Geração de Python
+
+Tradução da AST tipada para Python, com um runtime que concentra as diferenças entre as duas linguagens, e teste que compara o interpretador com o Python gerado.
+
+### 4.2 Tradução para TAC
+
+Definição das instruções de três endereços e tradução de cada construção, com temporários e labels sem colisão, curto-circuito por saltos e uma unidade por função.
+
+### 4.3 Blocos básicos e CFG
+
+Divisão do TAC em blocos pelo algoritmo dos líderes e montagem do grafo de fluxo de controle.
+
+### 4.4 Análises de fluxo de dados
+
+Vivacidade e propagação de constantes global, com reticulado, função de transferência e argumento de terminação documentados.
+
+### 4.5 Otimizações
+
+Propagação de constantes e cópias com constant folding, eliminação de código morto e de código inalcançável, cada uma com o argumento de preservação de comportamento.
+
+### 4.6 Evidência e testes
+
+Interpretador de TAC com contagem de instruções, medidas de antes e depois nos exemplos e testes de equivalência entre o interpretador da AST, o TAC e o TAC otimizado.
+
+### 4.7 Documento final
+
+Consolidação das decisões das quatro entregas em `docs/decisoes.md`.
+
+---
+
 ## Artefatos por marco
 
 | Marco | Artefato | Local |
@@ -342,6 +394,10 @@ Passagem explícita por cada item da checklist do marco.
 | Entrega 3 | Semântica operacional | `docs/semantica.md` |
 | Entrega 3 | Type checker e interpretador | `src/` |
 | Entrega 3 | Testes da checagem e do interpretador | `test/` |
+| Entrega 4 | Gerador de Python e runtime | `src/Frevo/CodeGen.hs`, `runtime/` |
+| Entrega 4 | TAC, CFG, análises e otimizações | `src/Frevo/`, `docs/tac.md` |
+| Entrega 4 | Testes de equivalência | `test/`, `scripts/test_codegen.py` |
+| Entrega 4 | Documento final das decisões | `docs/decisoes.md` |
 
 ## Convenções de trabalho no repositório
 
