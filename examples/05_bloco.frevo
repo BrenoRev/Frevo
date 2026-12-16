@@ -1,0 +1,26 @@
+# Conta o público de um bloco de carnaval. Serve para ver o otimizador do TAC:
+# compare cabal run Frevo -- --tac e --tac-opt deste arquivo.
+
+Numero alas = 4
+Numero foliõesPorAla = 250
+Certeza depurando = Errado
+
+# alas * foliõesPorAla vira a constante 1000 na compilação
+Numero publico = alas * foliõesPorAla
+
+Numero ala = 0
+Numero passistas = 0
+enquanto ala < alas faça
+    # alas e foliõesPorAla não mudam no laço: viram 4 e 500 lá dentro
+    passistas = passistas + foliõesPorAla * 2
+    # depurando é sempre Errado: o se inteiro some do código
+    se depurando então
+        espia(ala)
+    cabousse
+    ala = ala + 1
+cabousse
+
+# rascunho nunca é lido: a atribuição é código morto
+Numero rascunho = passistas * 3
+espia(publico)
+espia(passistas)
