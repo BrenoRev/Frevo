@@ -246,14 +246,14 @@ O parser embrulha cada comando em `SAt (Pos arquivo linha coluna)`. Ao checar um
 
 | Regra | Por que é sound |
 |---|---|
-| T-Arit, T-Mod, T-Rel | Os dois operandos têm o mesmo tipo numérico (e `Numero` em T-Mod). Em tempo de execução, os dois valores são `VInt` ou os dois são `VFloat`, e `binOp` tem um caso para cada combinação. |
+| T-Arit, T-Mod, T-Rel | Os dois operandos têm o mesmo tipo numérico (e `Numero` em T-Mod). Em tempo de execução, os dois valores são `VInt` ou os dois são `VFloat`, e `applyBinOp` (`src/Frevo/Value.hs`) tem um caso para cada combinação. |
 | T-Igual | Exige o mesmo tipo e exclui `Nadica`. A igualdade estrutural de `Value` está definida para quaisquer dois valores de um mesmo tipo diferente de `Nadica`. |
 | T-Lóg, S-Se, S-Enq | O operando ou a condição é `Certeza`, então `evalBool` sempre recebe `VBool`. |
 | T-Ruma, S-Pra | Toda `Ruma` bem tipada vira `VList`, então `pracada` sempre recebe uma lista. |
 | T-Bota, T-Bota-V, T-Tira, T-Pega | Exigem `Ruma de τ` (e `Numero` para o índice em `pega`), mantendo a homogeneidade dos elementos. Lista vazia em `tira` e índice inválido em `pega` são erros de execução previstos (`EmptyListPop`, `IndexOutOfBounds`), nunca `Stuck`. |
 | T-Aplica, T-Enxuga | Verificam que `f` está em Φ com aridade e tipos exatos (e `τ₂ ≠ Nadica` em `aplica`), que a ruma tem o tipo do elemento esperado e (em `enxuga`) que o acumulador inicial e o retorno de `f` coincidem. O interpretador busca `f` em F/stdlib (não em σ), garantindo a mesma resolução de nome. |
 | T-Cham | Aridade e tipo de cada argumento conferem com a assinatura em Φ, e a função está definida antes da chamada nos dois lados: na checagem por S-Fun/S-Traz, na execução por X-Fun/X-Traz. |
-| S-Traz | Só libera funções de módulos válidos após checar que não colidem com funções já definidas; na execução, X-Traz registra o módulo no mesmo ponto, garantindo que `callStdlib` só seja acionado quando o módulo já foi trazido. |
+| S-Traz | Só libera funções de módulos válidos após checar que não colidem com funções já definidas; na execução, X-Traz registra o módulo no mesmo ponto, garantindo que `callBuiltin` só seja acionado para uma função de módulo quando o módulo já foi trazido. |
 | S-Decl, S-Atrib | V associa a cada nome o tipo da declaração mais recente visível. A pilha de escopos do interpretador associa a cada nome o valor da declaração mais recente visível, e o tipo desse valor é o que V registrou. |
 | S-Fun | Se o corpo enxergasse as variáveis do topo, este programa seria aceito: `Numero g = 1`, depois `função f() -> Numero devolve g cabousse`, depois `Prosa g = "a"`, depois `espia(f() + 1)`. Mas ele somaria `"a" + 1` ao rodar. Começar o corpo só com os parâmetros fecha esse buraco. |
 | S-Pop, S-Seg, S-Dev | λ e ρ garantem que `poparrar`/`segue` só aparecem dentro de laço e `devolve` só dentro de função, então o desvio sempre tem quem o trate (`loopStep`, `callUser`). |

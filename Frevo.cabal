@@ -29,6 +29,7 @@ library
                       Frevo.TypeChecker
                       Frevo.Interpreter
                       Frevo.CodeGen
+                      Frevo.Value
     build-depends:    parser-combinators,
                       containers,
                       filepath,
