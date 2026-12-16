@@ -86,12 +86,19 @@ Gramática: [docs/gramatica.ebnf](docs/gramatica.ebnf). Decisões e cortes: [doc
 | [src/Frevo/Infer.hs](src/Frevo/Infer.hs) | `inferTyped`/`checkTyped` (e `infer`), operadores, listas, chamadas, `bota`/`tira`/`pega`, `aplica`/`enxuga` |
 | [src/Frevo/Statement.hs](src/Frevo/Statement.hs) | `checkBlockTyped`: comandos, escopos, laços, funções, `traz` de módulos e `alwaysReturns` |
 | [src/Frevo/TypeChecker.hs](src/Frevo/TypeChecker.hs) | `typecheckProgram :: [Stmt] -> Either TypeError [TStmt]` e as mensagens de erro de tipo em português |
-| [src/Frevo/Interpreter.hs](src/Frevo/Interpreter.hs) | Interpretador big-step sobre `[TStmt]`: `eval`, `exec`, pilha de escopos, prelude, módulos `Matematica`/`Texto`, erros de execução |
+| [src/Frevo/Value.hs](src/Frevo/Value.hs) | `Value`, `RuntimeError`, operações (`applyBinOp`), funções nativas puras (`callBuiltin`) e `render`: compartilhados pelos dois interpretadores e pelo constant folding |
+| [src/Frevo/Interpreter.hs](src/Frevo/Interpreter.hs) | Interpretador big-step sobre `[TStmt]`: `eval`, `exec`, pilha de escopos, `espia`/`pergunta`, chamadas de função |
 | [src/Frevo/CodeGen.hs](src/Frevo/CodeGen.hs) | Geração de Python a partir de `[TStmt]`, com nomes de variáveis por declaração e chamadas ao runtime |
-| [app/Main.hs](app/Main.hs) | CLI: carregamento (`Loader`) → checagem (`TypedAST`) → execução ou geração Python (`-o`/`--py`); `--ast` e `--typed-ast` |
-| [test/](test/) | hspec: `LexerSpec`, `ExprSpec`, `StmtSpec`, `ErroSpec` (parser); `LoaderSpec` (imports); `TypeSpec`, `InferSpec`, `StatementSpec`, `TypeCheckerSpec` (tipos); `InterpreterSpec`, `CodeGenSpec` |
-| [examples/](examples/) | `01_bom_dia`, `02_passos`, `03_feira`, `04_oficina` (+ `lib/calculos`); gerados não são versionados |
-| [docs/](docs/) | Gramática, especificação, regras de tipagem (`tipos.md`), semântica operacional (`semantica.md`) e o PDF do levantamento de vocabulário |
+| [src/Frevo/TAC.hs](src/Frevo/TAC.hs) | Instruções de três endereços (`Instr`), unidades, `instrDef`/`instrUses`, impressão |
+| [src/Frevo/Lower.hs](src/Frevo/Lower.hs) | `lowerProgram`: AST tipada → TAC, com alfa-renomeação, saltos para `e`/`ou` e uma unidade por função |
+| [src/Frevo/CFG.hs](src/Frevo/CFG.hs) | Blocos básicos (líderes), sucessores e alcançabilidade |
+| [src/Frevo/Liveness.hs](src/Frevo/Liveness.hs) | Análise de vivacidade (para trás, *may*) |
+| [src/Frevo/Optimize.hs](src/Frevo/Optimize.hs) | Propagação de constantes global (Kildall) e de cópias com folding, código morto, código inalcançável |
+| [src/Frevo/TACInterpreter.hs](src/Frevo/TACInterpreter.hs) | `runTAC`: executa TAC e conta as instruções executadas |
+| [app/Main.hs](app/Main.hs) | CLI: carregamento (`Loader`) → checagem (`TypedAST`) → execução ou geração Python (`-o`/`--py`); `--ast`, `--typed-ast`, `--tac`, `--tac-opt`, `--cfg`, `--run-tac`, `--run-tac-opt`, `--stats` |
+| [test/](test/) | hspec: `LexerSpec`, `ExprSpec`, `StmtSpec`, `ErroSpec` (parser); `LoaderSpec` (imports); `TypeSpec`, `InferSpec`, `StatementSpec`, `TypeCheckerSpec` (tipos); `InterpreterSpec`, `CodeGenSpec`; `LowerSpec`, `CFGSpec`, `OptimizeSpec` (TAC, com `TACHelper`) |
+| [examples/](examples/) | `01_bom_dia`, `02_passos`, `03_feira`, `04_oficina` (+ `lib/calculos`), `05_bloco` (mostra o otimizador); gerados não são versionados |
+| [docs/](docs/) | Gramática, especificação, regras de tipagem (`tipos.md`), semântica operacional (`semantica.md`), TAC e otimização (`tac.md`), decisões das quatro entregas (`decisoes.md`) e o PDF do levantamento de vocabulário |
 | [docs/regras/](docs/regras/) | Padrões de código, linguagem, testes, git e a definição de pronto — **seguir sempre** |
 | [scripts/verificar.sh](scripts/verificar.sh) | Tudo o que o CI roda, em um comando |
 | [scripts/test_codegen.py](scripts/test_codegen.py) | Compara interpretador e Python gerado nos exemplos e regressões |
@@ -107,21 +114,17 @@ cabal run Frevo -- examples/03_feira.frevo              # checa e executa
 cabal run Frevo -- --ast examples/03_feira.frevo        # só a AST do parser
 cabal run Frevo -- --typed-ast examples/03_feira.frevo  # AST anotada com tipos
 cabal run Frevo -- -o saida.py examples/03_feira.frevo   # gera Python da AST tipada
+cabal run Frevo -- --tac-opt examples/05_bloco.frevo    # TAC otimizado
+cabal run Frevo -- --stats examples/05_bloco.frevo      # instruções antes e depois da otimização
 ```
 
 ## 4. Estado atual e por onde seguir
 
-**Entregas 1, 2 e 3 implementadas na `main`:** parser, loader de arquivos, type checker com AST tipada e posição (com arquivo) nos erros, interpretador big-step, stdlib (`Matematica`, `Texto`, operações de `Ruma` e alta ordem), regras de tipagem em [docs/tipos.md](docs/tipos.md) e semântica em [docs/semantica.md](docs/semantica.md). A Entrega 4 está em andamento: há geração direta de Python a partir da AST tipada e teste de equivalência com o interpretador; TAC, CFG, análise de fluxo de dados e otimizações ainda faltam.
+**As quatro entregas estão implementadas:** parser, loader de arquivos, type checker com AST tipada e posição (com arquivo) nos erros, interpretador big-step, stdlib (`Matematica`, `Texto`, operações de `Ruma` e alta ordem), geração de Python com runtime, tradução para TAC, blocos básicos e CFG, análises de vivacidade e de propagação de constantes, três otimizações e um interpretador de TAC. Documentos: [docs/tipos.md](docs/tipos.md), [docs/semantica.md](docs/semantica.md), [docs/tac.md](docs/tac.md) e o consolidado [docs/decisoes.md](docs/decisoes.md).
 
-Falta, fora do código: slides da Entrega 1 e a preparação de cada integrante para a arguição. Todos precisam saber explicar o parser, as regras de tipagem com o argumento de soundness de cada uma, e a correspondência entre regra big-step e código.
+Falta, fora do código: slides da Entrega 1 e a preparação de cada integrante para a arguição. Todos precisam saber explicar o parser, as regras de tipagem com o argumento de soundness de cada uma, a correspondência entre regra big-step e código, e, na Entrega 4, a tradução de cada construção para TAC, o reticulado e a transferência de cada análise e por que cada otimização preserva o comportamento.
 
-**Próxima: Entrega 4 (TAC, otimização e geração de código).** Pontos de partida já conhecidos:
-
-1. `e` e `ou` têm curto-circuito na semântica, então a tradução para TAC precisa de saltos condicionais, não de uma instrução booleana.
-2. O corpo de função enxerga só os parâmetros, então cada função vira uma unidade TAC independente, sem variáveis livres.
-3. `Numero` é inteiro sem limite; a linguagem alvo pode não ter isso, e a diferença precisa ser documentada.
-4. `pracada` avalia a ruma uma vez, antes da primeira volta; a tradução precisa preservar isso (um temporário para a ruma e outro para o índice).
-5. `aplica` e `enxuga` recebem o nome de uma função já definida (sem lambdas nem closures), evitando *lambda lifting* e *closure conversion*; `traz "arquivo.frevo"` já é resolvido por `Loader.hs` antes do type checker.
+Limites conhecidos da Entrega 4, documentados em [docs/tac.md](docs/tac.md) §9: o Python sai da AST tipada, não do TAC otimizado (o TAC não guarda o tipo da divisão); não há otimização de laço; a propagação de constantes não é condicional (SCCP).
 
 ## 5. Entregas e checklists
 
@@ -186,16 +189,17 @@ Frevo só tem comentário de linha, então "comentário não fechado" não se ap
 
 > **Enunciado:** Implementação dos algoritmos de geração de código e otimização de programas.
 
-- [ ] Tradução AST → TAC para todas as construções (controle de fluxo via labels e jumps)
-- [ ] Temporários e labels sem colisão
-- [ ] Basic blocks e CFG
-- [ ] Ao menos uma análise de fluxo de dados (liveness, reaching definitions, available expressions), com *lattice* e função de transferência documentados
-- [ ] Ao menos duas otimizações sobre TAC, cada uma com argumento de preservação de comportamento
-- [ ] Evidência empírica antes/depois (nº de instruções TAC e/ou tempo) em 3+ programas
+- [x] Tradução AST → TAC para todas as construções (controle de fluxo via labels e jumps)
+- [x] Temporários e labels sem colisão
+- [x] Basic blocks e CFG
+- [x] Ao menos uma análise de fluxo de dados (liveness, reaching definitions, available expressions), com *lattice* e função de transferência documentados: vivacidade e propagação de constantes, em [docs/tac.md](docs/tac.md)
+- [x] Ao menos duas otimizações sobre TAC, cada uma com argumento de preservação de comportamento: propagação de constantes e cópias com folding, código morto, código inalcançável
+- [x] Evidência empírica antes/depois (nº de instruções TAC e/ou tempo) em 3+ programas: `--stats` nos cinco exemplos, tabela em [docs/tac.md](docs/tac.md) §7
 - [x] Geração de código para a linguagem alvo: Python a partir da AST tipada
 - [x] Testes de equivalência: interpretador × Python gerado, com as mesmas entradas e saídas (incluindo os exemplos e regressões)
-- [ ] Testes de equivalência semântica entre código otimizado e não otimizado
-- [ ] Documento final consolidando as decisões das quatro entregas
+- [x] Testes de equivalência semântica entre código otimizado e não otimizado (`OptimizeSpec`: interpretador da AST × TAC × TAC otimizado)
+- [x] Documento final consolidando as decisões das quatro entregas ([docs/decisoes.md](docs/decisoes.md))
+- [ ] Cada integrante explica a tradução para TAC, as duas análises e por que cada otimização preserva o comportamento
 
 ### Seminário
 

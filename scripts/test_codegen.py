@@ -108,6 +108,19 @@ def main():
         )
         assert_equivalent(executable, runtime_env, escaped_source)
 
+        # A condição roda de novo a cada volta: o erro nela aponta o
+        # enquanto, não o último comando do corpo.
+        while_error = temp / "enquanto.frevo"
+        while_error.write_text(
+            "Numero i = 2\n"
+            "enquanto 10 / i > 0 faça\n"
+            "    espia(i)\n"
+            "    i = i - 1\n"
+            "cabousse\n",
+            encoding="utf-8",
+        )
+        assert_equivalent(executable, runtime_env, while_error)
+
         unicode_error = temp / "divisão-ação.frevo"
         unicode_error.write_text(
             'espia("antes")\nespia(1 / 0)\n', encoding="utf-8"

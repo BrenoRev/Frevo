@@ -134,7 +134,7 @@ O corpo roda numa pilha que tem **só os parâmetros**, a mesma escolha do siste
                                    ⟨enxuga(e₁, e₂, f), σ⟩ ⇓ aₙ
 ```
 
-**Módulos `Matematica` e `Texto`.** Quando `m ∈ M` e `f` pertence ao módulo `m`, a chamada `f(v̄)` executa a operação correspondente em `callStdlib`:
+**Módulos `Matematica` e `Texto`.** Quando `m ∈ M` e `f` pertence ao módulo `m`, a chamada `f(v̄)` executa a operação correspondente em `callBuiltin` (`src/Frevo/Value.hs`):
 
 - **`Matematica`:** `raiz(r)` (erro de domínio se `r < 0` ou `NaN`), `potencia(a, b)` (erro de domínio se `a = 0` com `b < 0` ou resultado `NaN`/infinito), `arredonda(r)` / `chao(r)` / `teto(r)` (erro de domínio se `NaN` ou infinito), `absoluto(r)`.
 - **`Texto`:** `maiuscula(s)`, `minuscula(s)`, `parte(s, sep)` (erro de domínio se `sep = ""`), `troca(s, a, b)`, `temTexto(s, sub)`.
@@ -231,19 +231,20 @@ Os erros também são de tipos diferentes. `TypeError` é o que a checagem acusa
 
 ## Regra ↔ código
 
-Tudo em `src/Frevo/Interpreter.hs`, salvo indicação.
+Tudo em `src/Frevo/Interpreter.hs`, salvo indicação. As operações sobre valores e as funções nativas sem entrada e saída ficam em `src/Frevo/Value.hs`, porque o interpretador de TAC e o constant folding da Entrega 4 usam as mesmas.
 
 | Regra | Onde |
 |---|---|
-| E-Lit, E-Var, E-Ruma, E-Neg, E-Nam | cláusulas de `eval`; E-Var usa `lookupVar` |
+| E-Lit, E-Var, E-Ruma, E-Neg, E-Nam | cláusulas de `eval`; E-Var usa `lookupVar`; E-Neg usa `negateValue` (`Value.hs`) |
 | E-E-Curto, E-E, E-Ou-Curto, E-Ou | `eval (TEBinOp _ And …)` e `eval (TEBinOp _ Or …)` |
-| E-Arit, E-Comp | `eval (TEBinOp _ op …)` → `binOp` (`mod` para `%`) → `numOp` (`div` para `Numero`, `/` para `Quebrado`) |
-| E-Div0 | `binOp Div (VInt _) (VInt 0)`, `binOp Div (VFloat _) (VFloat 0)` e `binOp Mod (VInt _) (VInt 0)` |
+| E-Arit, E-Comp | `eval (TEBinOp _ op …)` → `applyBinOp` (`mod` para `%`) → `numOp` (`div` para `Numero`, `/` para `Quebrado`), em `Value.hs` |
+| E-Div0 | `applyBinOp Div (VInt _) (VInt 0)`, `applyBinOp Div (VFloat _) (VFloat 0)` e `applyBinOp Mod (VInt _) (VInt 0)`, em `Value.hs` |
 | E-Cham, E-ChamN | `eval (TECall …)` → `call` → `callUser` |
-| E-Espia, E-Pergunta, E-PerguntaFim, E-Encanga, E-Tamanho | cláusulas de `call` com o nome da função; texto(v) é `render` |
-| E-Bota, E-Tira, E-TiraVazia, E-Pega, E-PegaFora | cláusulas de `call` com `dropLast` e `indexAt` |
+| E-Espia, E-Pergunta, E-PerguntaFim | cláusulas de `call` com o nome da função; texto(v) é `render` (`Value.hs`) |
+| E-Encanga, E-Tamanho | `call` → `callBuiltin` (`Value.hs`) |
+| E-Bota, E-Tira, E-TiraVazia, E-Pega, E-PegaFora | `call` → `callBuiltin`, com `dropLast` e `indexAt` (`Value.hs`) |
 | E-Aplica, E-Enxuga | `eval (TEAplica …)` e `eval (TEEnxuga …)` (`mapM` e `foldM` sobre `call`) |
-| Módulos `Matematica` e `Texto` | `call` → `callStdlib` (verificando `loadedModules`) |
+| Módulos `Matematica` e `Texto` | `call` → `callBuiltin` (`Value.hs`), depois de verificar `loadedModules` |
 | X-Decl, X-Atrib | `exec (TSDecl …)` com `declare`; `exec (TSAssign …)` com `assign` |
 | X-Cham, X-Fun, X-Traz, X-Pop, X-Seg, X-Dev | cláusulas de `exec` |
 | X-SeV, X-SeF | `exec (TSIf …)` com `inScope` |

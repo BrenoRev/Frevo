@@ -28,6 +28,17 @@ spec = do
     python `shouldContain` "_rt._frevo_espia(_rt._frevo_div_int(7, 2))"
     python `shouldContain` "_rt._frevo_run(_frevo_main)"
 
+  it "marca a posição do enquanto antes de cada teste da condição" $ do
+    let program =
+          [ SAt (Pos "t" 1 1) (SDecl TInt "i" (EInt 1))
+          , SAt
+              (Pos "t" 2 1)
+              (SWhile (EBinOp Gt (EBinOp Div (EInt 10) (EVar "i")) (EInt 0))
+                [SAt (Pos "t" 3 2) (SAssign "i" (EBinOp Sub (EVar "i") (EInt 1)))])
+          ]
+    python <- generate program
+    python `shouldContain` "    while True:\n        _rt._frevo_set_pos(\"t, linha 2, coluna 1\")\n        if not "
+
   it "decora funções Frevo para restaurar a posição após a chamada" $ do
     let program =
           [ SAt

@@ -288,3 +288,6 @@ spec = do
     it "04 usa traz, módulos, operações de ruma, aplica e enxuga" $
       runExample "examples/04_oficina.frevo" []
         "4\n[1, 2, 3]\n[2, 4, 6, 8]\n20\n2\n5.0\n4\n3\n4\n7.5\n[\"RECIFE\", \"OLINDA\", \"CARUARU\"]\nfrevo\nbom dia, olinda\nCerto\n"
+
+    it "05 conta o público do bloco" $
+      runExample "examples/05_bloco.frevo" [] "1000\n2000\n"

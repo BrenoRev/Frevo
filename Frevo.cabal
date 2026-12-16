@@ -29,6 +29,13 @@ library
                       Frevo.TypeChecker
                       Frevo.Interpreter
                       Frevo.CodeGen
+                      Frevo.Value
+                      Frevo.TAC
+                      Frevo.Lower
+                      Frevo.TACInterpreter
+                      Frevo.CFG
+                      Frevo.Liveness
+                      Frevo.Optimize
     build-depends:    parser-combinators,
                       containers,
                       filepath,
@@ -38,7 +45,8 @@ executable Frevo
     import:           shared
     hs-source-dirs:   app
     main-is:          Main.hs
-    build-depends:    Frevo
+    build-depends:    Frevo,
+                      containers
 
 test-suite spec
     import:           shared
@@ -56,6 +64,10 @@ test-suite spec
                       Frevo.StatementSpec
                       Frevo.TypeCheckerSpec
                       Frevo.InterpreterSpec
+                      Frevo.TACHelper
+                      Frevo.LowerSpec
+                      Frevo.CFGSpec
+                      Frevo.OptimizeSpec
     build-depends:    Frevo,
                       hspec,
                       mtl,

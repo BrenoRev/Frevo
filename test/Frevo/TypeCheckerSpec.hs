@@ -235,4 +235,5 @@ spec = do
       , "examples/02_passos.frevo"
       , "examples/03_feira.frevo"
       , "examples/04_oficina.frevo"
+      , "examples/05_bloco.frevo"
       ]

@@ -6,42 +6,17 @@ module Frevo.Interpreter
   ) where
 
 import Control.Monad (foldM)
-import Control.Monad.Except (ExceptT, catchError, runExceptT, throwError)
+import Control.Monad.Except (ExceptT, catchError, liftEither, runExceptT, throwError)
 import Control.Monad.IO.Class (liftIO)
 import Control.Monad.Reader (ReaderT, asks, runReaderT)
 import Control.Monad.State.Strict (StateT, evalStateT, gets, modify)
-import Data.List (intercalate)
 import qualified Data.Map.Strict as M
 import Data.Maybe (mapMaybe)
 import qualified Data.Set as S
-import qualified Data.Text as T
-import Frevo.AST (Op (..), Pos, formatPos)
+import Frevo.AST (Op (..), Pos)
 import Frevo.Stdlib (lookupModule, moduleOfFun)
 import Frevo.TypedAST
-import Numeric (showFFloat)
-
--- Campos estritos: sem isso, "total = total + 1" num laço longo empilha contas
--- por fazer até estourar a memória.
-data Value
-  = VInt !Integer
-  | VFloat !Double
-  | VStr String
-  | VBool !Bool
-  | VList [Value]
-  | VUnit
-  deriving (Show, Eq)
-
--- Stuck é o programa travado da semântica operacional: só acontece se o type
--- checker deixar passar um programa mal tipado.
-data RuntimeError
-  = DivByZero
-  | NoInput
-  | EmptyListPop
-  | IndexOutOfBounds Integer Int
-  | DomainError String
-  | Stuck String
-  | RuntimeAt Pos RuntimeError
-  deriving (Show, Eq)
+import Frevo.Value
 
 -- Teclado e tela entram como parâmetro: o Main passa os de verdade e os
 -- testes passam listas.
@@ -197,10 +172,7 @@ eval (TEEnxuga _ _ listExpr initExpr funName) = do
     _ -> throwError (Stuck "enxuga fora de Ruma")
 eval (TENeg _ expr) = do
   value <- eval expr
-  case value of
-    VInt n -> return (VInt (negate n))
-    VFloat x -> return (VFloat (negate x))
-    _ -> throwError (Stuck "- em valor que não é número")
+  liftEither (negateValue value)
 eval (TENot expr) = VBool . not <$> evalBool expr
 -- e/ou em curto-circuito: o lado direito só é avaliado se decidir o resultado.
 eval (TEBinOp _ And left right) = do
@@ -212,7 +184,7 @@ eval (TEBinOp _ Or left right) = do
 eval (TEBinOp _ op left right) = do
   l <- eval left
   r <- eval right
-  binOp op l r
+  liftEither (applyBinOp op l r)
 
 evalBool :: TExpr -> Eval Bool
 evalBool expr = do
@@ -220,31 +192,6 @@ evalBool expr = do
   case value of
     VBool b -> return b
     _ -> throwError (Stuck "condição que não é Certeza")
-
-binOp :: Op -> Value -> Value -> Eval Value
-binOp Eq l r = return (VBool (l == r))
-binOp Div (VInt _) (VInt 0) = throwError DivByZero
-binOp Div (VFloat _) (VFloat 0) = throwError DivByZero
-binOp Mod (VInt _) (VInt 0) = throwError DivByZero
--- mod acompanha div, batendo com o % do Python inclusive para negativos.
-binOp Mod (VInt a) (VInt b) = return (VInt (mod a b))
-binOp Mod _ _ = throwError (Stuck "operação entre valores de tipos errados")
-binOp op (VInt a) (VInt b) = numOp VInt div op a b
-binOp op (VFloat a) (VFloat b) = numOp VFloat (/) op a b
-binOp _ _ _ = throwError (Stuck "operação entre valores de tipos errados")
-
--- Numero usa div, que arredonda para baixo como o // do Python.
-numOp :: (Num a, Ord a) => (a -> Value) -> (a -> a -> a) -> Op -> a -> a -> Eval Value
-numOp wrap divide op a b = case op of
-  Add -> return (wrap (a + b))
-  Sub -> return (wrap (a - b))
-  Mul -> return (wrap (a * b))
-  Div -> return (wrap (divide a b))
-  Lt -> return (VBool (a < b))
-  Gt -> return (VBool (a > b))
-  Le -> return (VBool (a <= b))
-  Ge -> return (VBool (a >= b))
-  _ -> throwError (Stuck "operador lógico entre números")
 
 call :: String -> [Value] -> Eval Value
 call "espia" [value] = do
@@ -255,16 +202,6 @@ call "pergunta" [VStr prompt] = do
   input <- asks readIn
   answer <- liftIO input
   maybe (throwError NoInput) (return . VStr) answer
-call "encanga" [VStr a, VStr b] = return (VStr (a ++ b))
-call "quantoTem" [VList values] = return (VInt (toInteger (length values)))
-call "quantoTem" [VStr s] = return (VInt (toInteger (length s)))
-call "bota" [VList values, item] = return (VList (values ++ [item]))
-call "tira" [VList values] = case dropLast values of
-  Just rest -> return (VList rest)
-  Nothing -> throwError EmptyListPop
-call "pega" [VList values, VInt idx] = case indexAt idx values of
-  Just item -> return item
-  Nothing -> throwError (IndexOutOfBounds idx (length values))
 call name values = do
   funs <- gets functions
   case M.lookup name funs of
@@ -273,58 +210,8 @@ call name values = do
     _ -> do
       mods <- gets loadedModules
       case moduleOfFun name of
-        Just modName | S.member modName mods -> callStdlib name values
-        _ -> throwError (Stuck ("chamada de " ++ name))
-
-callStdlib :: String -> [Value] -> Eval Value
-callStdlib "raiz" [VFloat x] =
-  if x < 0 || isNaN x
-    then throwError (DomainError "não dá pra tirar raiz quadrada de número negativo")
-    else return (VFloat (sqrt x))
-callStdlib "potencia" [VFloat a, VFloat b] =
-  if a == 0 && b < 0
-    then throwError (DomainError "não dá pra elevar zero a expoente negativo")
-    else do
-      let res = a ** b
-      if isNaN res
-        then throwError (DomainError "potencia não definida para esses valores")
-        else if isInfinite res
-          then throwError (DomainError "resultado de potencia fora da faixa de Quebrado")
-          else return (VFloat res)
-callStdlib "arredonda" [VFloat x] = toWhole round x
-callStdlib "chao" [VFloat x] = toWhole floor x
-callStdlib "teto" [VFloat x] = toWhole ceiling x
-callStdlib "absoluto" [VFloat x] = return (VFloat (abs x))
-callStdlib "maiuscula" [VStr s] = return (VStr (T.unpack (T.toUpper (T.pack s))))
-callStdlib "minuscula" [VStr s] = return (VStr (T.unpack (T.toLower (T.pack s))))
-callStdlib "parte" [VStr s, VStr sep] =
-  if null sep
-    then throwError (DomainError "parte não aceita separador vazio")
-    else return (VList (map (VStr . T.unpack) (T.splitOn (T.pack sep) (T.pack s))))
-callStdlib "troca" [VStr s, VStr old, VStr new] =
-  if null old
-    then return (VStr (concatMap (\c -> new ++ [c]) s ++ new))
-    else return (VStr (T.unpack (T.replace (T.pack old) (T.pack new) (T.pack s))))
-callStdlib "temTexto" [VStr s, VStr sub] =
-  return (VBool (T.isInfixOf (T.pack sub) (T.pack s)))
-callStdlib name _ = throwError (Stuck ("chamada de " ++ name))
-
-toWhole :: (Double -> Integer) -> Double -> Eval Value
-toWhole convert x =
-  if isNaN x || isInfinite x
-    then throwError (DomainError "não dá pra converter esse Quebrado para Numero")
-    else return (VInt (convert x))
-
-dropLast :: [a] -> Maybe [a]
-dropLast [] = Nothing
-dropLast [_] = Just []
-dropLast (x : xs) = (x :) <$> dropLast xs
-
-indexAt :: Integer -> [a] -> Maybe a
-indexAt i _ | i < 0 = Nothing
-indexAt _ [] = Nothing
-indexAt 0 (x : _) = Just x
-indexAt i (_ : xs) = indexAt (i - 1) xs
+        Just modName | not (S.member modName mods) -> throwError (Stuck ("chamada de " ++ name))
+        _ -> liftEither (callBuiltin name values)
 
 -- O corpo roda numa pilha só com os parâmetros, como o type checker supôs; a
 -- pilha de quem chamou volta no fim.
@@ -342,30 +229,3 @@ write :: String -> Eval ()
 write text = do
   out <- asks writeOut
   liftIO (out text)
-
-render :: Value -> String
-render (VInt n) = show n
-render (VFloat x) = showFFloat Nothing x ""
-render (VStr s) = s
-render (VBool True) = "Certo"
-render (VBool False) = "Errado"
-render (VList values) = "[" ++ intercalate ", " (map renderItem values) ++ "]"
-render VUnit = "Nadica"
-
--- Dentro de uma ruma, a prosa aparece entre aspas para não se confundir com
--- a vírgula que separa os itens.
-renderItem :: Value -> String
-renderItem (VStr s) = "\"" ++ s ++ "\""
-renderItem value = render value
-
-runtimeErrorMessage :: RuntimeError -> String
-runtimeErrorMessage (RuntimeAt pos err) =
-  formatPos pos ++ ": " ++ runtimeErrorMessage err
-runtimeErrorMessage DivByZero = "divisão por zero"
-runtimeErrorMessage NoInput = "pergunta ficou sem resposta: a entrada acabou"
-runtimeErrorMessage EmptyListPop = "não dá pra tirar de uma ruma vazia"
-runtimeErrorMessage (IndexOutOfBounds idx len) =
-  "índice " ++ show idx ++ " fora da ruma de tamanho " ++ show len
-runtimeErrorMessage (DomainError msg) = msg
-runtimeErrorMessage (Stuck what) =
-  "erro interno, o checador de tipos deixou passar: " ++ what

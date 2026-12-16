@@ -6,7 +6,7 @@ import Data.Char (isAlphaNum, isAscii, ord)
 import Data.List (intercalate)
 import qualified Data.Map.Strict as M
 import qualified Data.Set as S
-import Frevo.AST (Op (..), Type (..), formatPos)
+import Frevo.AST (Op (..), Pos, Type (..), formatPos)
 import Frevo.TypedAST
 import Numeric (showHex)
 
@@ -75,14 +75,10 @@ genBlock n [] = return (ind n ++ "pass")
 genBlock n stmts = intercalate "\n" <$> mapM (genStmt n) stmts
 
 genStmt :: Int -> TStmt -> CG String
+genStmt n (TSAt pos (TSWhile cond body)) = genWhile n (Just pos) cond body
 genStmt n (TSAt pos stmt) = do
   generated <- genStmt n stmt
-  return $
-    ind n
-      ++ "_rt._frevo_set_pos("
-      ++ pythonString (formatPos pos)
-      ++ ")\n"
-      ++ generated
+  return (setPos n pos ++ generated)
 genStmt n (TSDecl _ name expr) = do
   value <- genExpr expr
   pythonName <- freshVariable name
@@ -104,10 +100,7 @@ genStmt n (TSIf cond thenBody elseBody) = do
       generated <- withNewScope (genBlock (n + 1) stmts)
       return ("\n" ++ ind n ++ "else:\n" ++ generated)
   return (ind n ++ "if " ++ condition ++ ":\n" ++ thenCode ++ elseCode)
-genStmt n (TSWhile cond body) = do
-  condition <- genExpr cond
-  generated <- withNewScope (genBlock (n + 1) body)
-  return (ind n ++ "while " ++ condition ++ ":\n" ++ generated)
+genStmt n (TSWhile cond body) = genWhile n Nothing cond body
 genStmt n (TSFor _ name iterable body) = do
   iterableCode <- genExpr iterable
   (pythonName, bodyCode) <- withNewScope $ do
@@ -132,6 +125,24 @@ genStmt n (TSFun name params _ body) = do
       ++ "(" ++ intercalate ", " paramNames ++ "):\n"
       ++ bodyCode
 genStmt n (TSImportMod _) = return (ind n ++ "pass")
+
+setPos :: Int -> Pos -> String
+setPos n pos = ind n ++ "_rt._frevo_set_pos(" ++ pythonString (formatPos pos) ++ ")\n"
+
+-- A condição roda de novo a cada volta. Com a posição, ela é marcada antes de
+-- cada teste: senão um erro nela apontaria o último comando do corpo.
+genWhile :: Int -> Maybe Pos -> TExpr -> [TStmt] -> CG String
+genWhile n mPos cond body = do
+  condition <- genExpr cond
+  generated <- withNewScope (genBlock (n + 1) body)
+  return $ case mPos of
+    Nothing -> ind n ++ "while " ++ condition ++ ":\n" ++ generated
+    Just pos ->
+      ind n ++ "while True:\n"
+        ++ setPos (n + 1) pos
+        ++ ind (n + 1) ++ "if not " ++ condition ++ ":\n"
+        ++ ind (n + 2) ++ "break\n"
+        ++ generated
 
 bindParameter :: (Type, String) -> CG String
 bindParameter (_, name) = do
